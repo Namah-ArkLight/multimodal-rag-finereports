@@ -1,0 +1,5 @@
+// One question per line. Copy to annual_reports_qa.jsonl and fill with REAL questions whose answers you have
+// read off the report yourself. Lines starting with // are ignored.
+//   type: table | chart | text      doc: PDF file name (without folder)      page: 1-based page that holds the answer
+// Aim for ~100 questions across 5+ reports, roughly a third each of table, chart and text questions.
+{"id": "example-1", "question": "<question about a figure in a table>", "answer": "<figure exactly as printed>", "type": "table", "doc": "<report file name>.pdf", "page": 0}

@@ -1,0 +1,84 @@
+"""Offline tests of the evaluation harness (the real ViDoRe run needs a GPU)."""
+
+from PIL import Image, ImageDraw, ImageFont
+
+from eval.latency import percentiles
+from eval.qa_accuracy import load_questions, page_hit, summarize
+from eval.vidore_retrieval import evaluate_task, markdown_table, suggest_threshold, task_from_beir, task_from_qa_rows
+from mmrag.embedders.hashing import HashingEmbedder
+
+
+def _img(text):
+    im = Image.new("RGB", (900, 200), "white")
+    try:
+        f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 40)
+    except OSError:
+        f = ImageFont.load_default()
+    ImageDraw.Draw(im).text((20, 70), text, fill="black", font=f)
+    return im
+
+
+def test_qa_rows_layout_dedups_pages_and_merges_queries():
+    a, b = _img("revenue grew"), _img("dividend paid")
+    rows = [
+        {"query": "revenue?", "image": a, "image_filename": "a.png"},
+        {"query": "dividend?", "image": b, "image_filename": "b.png"},
+        {"query": "revenue?", "image": b, "image_filename": "b.png"},
+        {"query": None, "image": _img("other"), "image_filename": "c.png"},
+    ]
+    t = task_from_qa_rows("toy", rows)
+    assert t.corpus_ids == ["a.png", "b.png", "c.png"]
+    assert len(t.queries) == 2
+    qid = next(q for q, s in t.queries.items() if s == "revenue?")
+    assert t.qrels[qid] == {"a.png": 1, "b.png": 1}
+
+
+def test_beir_layout_and_language_filter():
+    corpus = [{"corpus-id": 1, "image": _img("x"), "markdown": "net profit table"}, {"corpus-id": 2, "image": _img("y")}]
+    queries = [{"query-id": "q1", "query": "net profit", "language": "english"},
+               {"query-id": "q2", "query": "bénéfice net", "language": "french"}]
+    qrels = [{"query-id": "q1", "corpus-id": 1, "score": 2}, {"query-id": "q2", "corpus-id": 1, "score": 1}]
+    t = task_from_beir("toy", corpus, queries, qrels, language="english")
+    assert t.queries == {"q1": "net profit"} and t.qrels == {"q1": {"1": 2}}
+    assert t.corpus_text == {"1": "net profit table"}
+
+
+def test_evaluate_task_end_to_end_offline(tmp_path):
+    texts = ["revenue from operations 9305", "dividend per share 4.5", "order book 14747", "employees 12000"]
+    rows = [{"query": f"what is the {t.split()[0]}", "image": _img(t), "image_filename": f"{i}.png"} for i, t in enumerate(texts)]
+    task = task_from_qa_rows("toy", rows)
+    res = evaluate_task(task, ["bm25_ocr", "hashing"], {"hashing": HashingEmbedder()}, ks=(1, 5), cache_dir=tmp_path)
+    assert res["bm25_ocr"]["n_queries"] == 4
+    assert res["bm25_ocr"]["recall@1"] == 1.0  # OCR + BM25 solves this toy task
+    assert res["hashing"]["ndcg@5"] == 1.0
+    assert (tmp_path / "ocr_toy.json").exists()
+    assert "| toy | bm25_ocr | 4 |" in markdown_table({"toy": res})
+
+
+def test_suggest_threshold_separates_scores():
+    run = {"a": ["d1"], "b": ["d2"], "c": ["x"], "d": ["y"]}
+    qrels = {"a": {"d1": 1}, "b": {"d2": 1}, "c": {"d3": 1}, "d": {"d4": 1}}
+    top1 = {"a": 0.8, "b": 0.7, "c": 0.4, "d": 0.3}
+    out = suggest_threshold(top1, run, qrels)
+    assert out == {"threshold": 0.7, "balanced_accuracy": 1.0}
+
+
+def test_qa_helpers(tmp_path):
+    p = tmp_path / "qa.jsonl"
+    p.write_text('// comment\n{"question": "q?", "answer": "1", "type": "chart", "doc": "My Report.pdf", "page": 3}\n')
+    rows = load_questions(p)
+    assert rows[0]["id"] == "q2"
+    assert page_hit([{"doc_id": "my-report-1a2b3c4d", "page": 3}], rows[0]) is True
+    assert page_hit([{"doc_id": "my-report-2-1a2b3c4d", "page": 3}], rows[0]) is False
+    recs = [
+        {"type": "chart", "multimodal_correct": True, "text_only_correct": False, "multimodal_page_hit": True, "text_only_page_hit": None},
+        {"type": "table", "multimodal_correct": False, "text_only_correct": False, "multimodal_page_hit": None, "text_only_page_hit": None},
+    ]
+    s = summarize(recs)
+    assert s["multimodal"]["all"] == {"n": 2, "accuracy": 0.5, "page_hit_rate": 1.0}
+    assert s["text_only"]["chart"]["accuracy"] == 0.0
+
+
+def test_percentiles():
+    out = percentiles([float(x) for x in range(1, 101)])
+    assert out["n"] == 100 and out["p50_ms"] == 50.5 and out["p95_ms"] == 95.0

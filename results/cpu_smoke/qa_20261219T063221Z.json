@@ -1,0 +1,51 @@
+{
+  "run_at_utc": "20261219T063221Z",
+  "embedder": "hashing",
+  "generator": "extractive",
+  "summary": {
+    "multimodal": {
+      "all": {
+        "n": 18,
+        "accuracy": 0.6667,
+        "page_hit_rate": 1.0
+      },
+      "table": {
+        "n": 6,
+        "accuracy": 1.0,
+        "page_hit_rate": 1.0
+      },
+      "text": {
+        "n": 6,
+        "accuracy": 1.0,
+        "page_hit_rate": 1.0
+      },
+      "chart": {
+        "n": 6,
+        "accuracy": 0.0,
+        "page_hit_rate": 1.0
+      }
+    },
+    "text_only": {
+      "all": {
+        "n": 18,
+        "accuracy": 0.5,
+        "page_hit_rate": 1.0
+      },
+      "table": {
+        "n": 6,
+        "accuracy": 1.0,
+        "page_hit_rate": 1.0
+      },
+      "text": {
+        "n": 6,
+        "accuracy": 0.5,
+        "page_hit_rate": 1.0
+      },
+      "chart": {
+        "n": 6,
+        "accuracy": 0.0,
+        "page_hit_rate": 1.0
+      }
+    }
+  }
+}

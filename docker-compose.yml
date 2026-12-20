@@ -1,0 +1,38 @@
+# docker compose up --build        -> Qdrant + API (CPU) + Streamlit UI on http://localhost:8501
+# GPU: set MMRAG_EMBEDDER=colqwen2 MMRAG_GENERATOR=qwen_vl, EXTRAS=api,gpu and uncomment the deploy block.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports: ["6333:6333"]
+    volumes: ["qdrant_data:/qdrant/storage"]
+
+  api:
+    build:
+      context: .
+      args:
+        EXTRAS: ${EXTRAS:-api}
+    environment:
+      MMRAG_QDRANT_URL: http://qdrant:6333
+      MMRAG_EMBEDDER: ${MMRAG_EMBEDDER:-hashing}
+      MMRAG_GENERATOR: ${MMRAG_GENERATOR:-extractive}
+    volumes: ["page_data:/data", "hf_models:/models"]
+    ports: ["8000:8000"]
+    depends_on: [qdrant]
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    environment:
+      MMRAG_API_URL: http://api:8000
+    ports: ["8501:8501"]
+    depends_on: [api]
+
+volumes:
+  qdrant_data:
+  page_data:
+  hf_models:

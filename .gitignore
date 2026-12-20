@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+.pytest_cache/
+.ipynb_checkpoints/
+data/pages/
+data/index/
+data/reports/
+data/synthetic/
+qdrant_storage/
+results/cache/
+*.pdf
+!docs/*.pdf
+.env

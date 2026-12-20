@@ -1,1 +1,151 @@
-# multimodal-rag-finereports
+# Multimodal RAG over Financial Reports
+
+Question answering over long financial PDFs (annual reports) where the answer often lives in a **table or chart**, not in running text. Pages are indexed **as images** with **ColQwen2** late-interaction embeddings in **Qdrant**, answered by **Qwen2.5-VL** reading the retrieved page images, and orchestrated by a **LangGraph** agent that rewrites weak queries and checks its own answers. Retrieval is evaluated on the **ViDoRe** benchmark against a text-only (OCR + BM25) baseline.
+
+```
+PDF ──render──▶ page images ──ColQwen2──▶ ~700 patch vectors/page ──▶ Qdrant (MaxSim)
+                     │                                                    │
+                     └──text layer / OCR──▶ BM25 (text-only baseline)      ▼
+question ──▶ LangGraph: retrieve ─weak?─▶ rewrite ─▶ retrieve ─▶ Qwen2.5-VL answer ─▶ verify ─unsupported?─▶ rewrite
+```
+
+## Why
+
+Text-only RAG first turns a PDF into text: OCR, layout parsing, chunking. Tables lose their row and column structure, and charts become a caption with no numbers. ColPali-style retrieval ([Faysse et al., 2024](https://arxiv.org/abs/2407.01449)) skips that step: a vision-language model embeds the page pixels directly, so a query like "segment revenue FY24" can match a bar chart. A VLM then reads the retrieved page image to answer.
+
+## What is in the repo
+
+| Component | File | Notes |
+|---|---|---|
+| Ingestion | `src/mmrag/ingest.py` | PyMuPDF renders each page to PNG (144 dpi). Text is kept only for the baseline; table rows are rebuilt from word positions, and scanned pages are OCR'd with Tesseract so the baseline is fair. |
+| Retriever | `src/mmrag/embedders/colqwen.py` | ColQwen2 (`vidore/colqwen2-v1.0`) multi-vector embeddings, padding stripped, 128-d. |
+| Vector store | `src/mmrag/store.py` | Qdrant named vectors: `multi` (multivector, MaxSim, HNSW off) for exact re-ranking and `mean` (mean-pooled, HNSW) for a fast first stage at scale. Idempotent UUIDv5 ids. |
+| Generator | `src/mmrag/generators/` | Qwen2.5-VL (transformers, local GPU) or any OpenAI-compatible VLM endpoint (e.g. vLLM). Same prompts for both. |
+| Agent | `src/mmrag/graph.py` | LangGraph: query rewriting when the normalised MaxSim score is low, answer verification, candidate pooling across rounds, bounded retries. |
+| Text-only baseline | `src/mmrag/text_baseline.py` | BM25 over page text, same page granularity and the same generator in text mode. |
+| API / UI | `src/mmrag/api.py`, `app/streamlit_app.py` | FastAPI (`/ingest`, `/query`, `/pages`, `/health`, latency header) and a Streamlit front end that shows the cited page images. |
+| Evaluation | `eval/` | ViDoRe retrieval (nDCG@k, Recall@k, MRR), end-to-end QA accuracy by question type, API p50/p95 latency. |
+| GPU notebook | `notebooks/gpu_eval.ipynb` | Runs every GPU step on a free Colab/Kaggle T4 and writes results to `results/`. |
+| Tests | `tests/` | 47 tests: metrics against hand-computed values, Qdrant MaxSim against a NumPy reference (embedded and server mode), agent control flow, ingestion, API, evaluation harness, CLI, GPU helper functions. |
+
+## Results
+
+> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The GPU numbers below have **not been run yet**. Fill them in from `results/` after running `notebooks/gpu_eval.ipynb`. Do not quote numbers that are not in a results file.
+
+**Retrieval on ViDoRe** (`python -m eval.vidore_retrieval`)
+
+| Dataset | Method | nDCG@5 | Recall@1 | Recall@5 |
+|---|---|---|---|---|
+| tatdqa_test | ColQwen2 (this repo, Qdrant MaxSim) | [X] | [X] | [X] |
+| tatdqa_test | Tesseract OCR + BM25 | [X] | [X] | [X] |
+| shiftproject_test | ColQwen2 | [X] | [X] | [X] |
+| shiftproject_test | Tesseract OCR + BM25 | [X] | [X] | [X] |
+
+**Answer accuracy on annual reports** (`python -m eval.qa_accuracy`, same Qwen2.5-VL generator for both)
+
+| Question type | Text-only RAG | Multimodal RAG |
+|---|---|---|
+| Table | [X]% | [X]% |
+| Chart | [X]% | [X]% |
+| Text | [X]% | [X]% |
+
+**Latency** (`python -m eval.latency`, one T4, 3 context pages): p50 [X] s, p95 [X] s.
+
+**What has been measured (CPU pipeline check, not a model result).** `results/cpu_smoke/` holds a run of the whole pipeline on three synthetic reports with the download-free stand-ins (hashing embedder + extractive generator): the answer page was in the cited pages for 18/18 questions; table 6/6 and text 6/6 correct, chart 0/6 (text-only baseline: table 6/6, text 3/6, chart 0/6). The same run against a Qdrant 1.20 server, with two-stage search on, gave the same answers. This shows the plumbing works and why the project exists: even when the chart page is retrieved, a text-based reader cannot get the value out of it. These stand-in numbers say nothing about ColQwen2 or Qwen2.5-VL.
+
+## Quickstart
+
+### CPU (no GPU, no model downloads)
+
+```bash
+pip install -e ".[dev,api,ui]"        # Tesseract is also needed: apt install tesseract-ocr / brew install tesseract
+pytest -q                             # 44 pass on CPU; torch-only and Qdrant-server tests skip unless available
+MMRAG_TEST_QDRANT_URL=http://localhost:6333 pytest -q   # also test against a Qdrant server
+make smoke                            # synthetic reports -> index -> QA eval
+make api   # then, in another shell:  make ui   -> http://localhost:8501
+```
+
+The defaults (`MMRAG_EMBEDDER=hashing`, `MMRAG_GENERATOR=extractive`) are test doubles that make the full pipeline run anywhere. They are not retrieval or generation models.
+
+### GPU (free Colab / Kaggle T4)
+
+Open `notebooks/gpu_eval.ipynb`, choose a T4 runtime and run all cells. Or by hand:
+
+```bash
+pip install -e ".[gpu,api]"
+export MMRAG_EMBEDDER=colqwen2 MMRAG_GENERATOR=qwen_vl MMRAG_QDRANT_PATH=data/qdrant
+python -m mmrag.cli ingest data/reports/                       # index annual-report PDFs
+python -m mmrag.cli ask "What was revenue from operations in FY24?"
+python -m eval.vidore_retrieval --datasets vidore/tatdqa_test --methods colqwen2 bm25_ocr
+python -m eval.qa_accuracy data/qa/annual_reports_qa.jsonl
+```
+
+ColQwen2 (~4.4 GB) and Qwen2.5-VL-3B (~7.5 GB) fit together on a 16 GB T4. For a bigger generator, serve `Qwen/Qwen2.5-VL-7B-Instruct` with vLLM and set `MMRAG_GENERATOR=openai MMRAG_OPENAI_BASE_URL=http://host:8000/v1`.
+
+### Docker
+
+```bash
+docker compose up --build          # Qdrant + API + Streamlit UI (CPU stand-ins)
+EXTRAS=api,gpu MMRAG_EMBEDDER=colqwen2 MMRAG_GENERATOR=qwen_vl docker compose up --build   # GPU host (uncomment the deploy block)
+```
+
+## Configuration
+
+All settings are environment variables with the `MMRAG_` prefix (see `src/mmrag/config.py`). The important ones:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `EMBEDDER` | `hashing` | `colqwen2` for the real retriever |
+| `GENERATOR` | `extractive` | `qwen_vl` (local) or `openai` (any OpenAI-compatible VLM endpoint) |
+| `QDRANT_URL` / `QDRANT_PATH` | `data/qdrant` | Qdrant server URL, or a folder for embedded on-disk Qdrant (`:memory:` for a throwaway store) |
+| `TOP_K` / `CONTEXT_PAGES` | 5 / 3 | pages retrieved / pages shown to the VLM |
+| `PREFETCH_K` | 100 | candidates from the mean-pooled first stage (0 = exact MaxSim over every page) |
+| `CONFIDENCE_THRESHOLD` | 0.45 | normalised MaxSim below which the agent rewrites the query |
+| `MAX_RETRIES` | 2 | rewrites per question |
+
+`CONFIDENCE_THRESHOLD` should be calibrated: `eval.vidore_retrieval` reports, per dataset, the threshold that best separates queries whose top-1 page is correct from those whose top-1 is wrong.
+
+## Evaluation method
+
+* **Retrieval (ViDoRe).** Supports the v1 layout (one row per query/page; the corpus is every distinct page) and the v2/v3 BEIR layout (`corpus`/`queries`/`qrels`). nDCG@k follows the BEIR/pytrec_eval definition (gain = relevance grade, log2 discount, ideal DCG over all relevant pages). ColQwen2 is evaluated through the project's own Qdrant store, so the number reflects the deployed code. The baseline OCRs every page with Tesseract and ranks with BM25. `--max-queries` takes a fixed-seed subset; `--prefetch-k` measures the cost of two-stage search.
+* **Answer accuracy.** Questions are written from real reports and tagged `table`, `chart` or `text`. Both systems use the same generator and the same number of context pages, so the difference isolates "reading page images" against "reading extracted text". Scoring: every number in the gold answer must appear in the prediction at the gold answer's precision (so `9,305` matches `Rs 9,305 crore` but not `9,350`); non-numeric answers need a normalised substring match; `NOT FOUND` is wrong. Every prediction goes to a CSV with a `manual_check` column for review.
+* **Latency.** Sequential requests to the running API after warm-up; client-side and server-side p50/p95/p99.
+
+## Design choices
+
+* **Page images, no chunking.** The retrieval unit is a page for both systems. That keeps tables and charts intact and makes the comparison like-for-like.
+* **MaxSim in Qdrant with a pooled first stage.** Exact MaxSim over every page costs O(pages × patches). The `mean` vector shortlists `PREFETCH_K` pages through HNSW and MaxSim re-ranks only those. HNSW is disabled on the multivector field (`m=0`), which is Qdrant's recommendation for re-ranking-only multivectors.
+* **Comparable confidence.** The raw MaxSim score grows with query length, so the agent uses MaxSim / number of query tokens (the mean best cosine per token) as its confidence signal.
+* **Rewrites only add candidates.** Hits from every round are pooled and ranked by normalised score, so a bad rewrite cannot push out a good first-round page. Pages behind an answer that fails verification are set aside for the next attempt, and an answer that never verifies is returned flagged `low_confidence` instead of looping.
+
+## Layout
+
+```
+src/mmrag/       ingestion, embedders, Qdrant store, generators, LangGraph agent, pipeline, API, CLI
+eval/            metrics, ViDoRe retrieval, QA accuracy, latency
+app/             Streamlit UI
+notebooks/       GPU notebook (Colab/Kaggle)
+scripts/         synthetic report generator (test fixtures)
+data/qa/         QA file template
+results/         evaluation outputs (cpu_smoke/ = pipeline check only)
+tests/           pytest suite
+```
+
+## Limitations and next steps
+
+* GPU numbers are pending. Run the notebook and fill in the tables.
+* The baseline's row-rebuilding text extraction (`MMRAG_TEXT_MODE=rows`) helps tables but can interleave two-column narrative; `blocks` mode does the opposite. A layout parser (e.g. table detection) would give a stronger text baseline.
+* One page per retrieval unit. Facts that span pages (a table that continues) depend on `CONTEXT_PAGES`.
+* The verifier uses the same VLM as the generator. A separate judge, or checking that the cited figure appears on the page, would be stronger.
+* Possible extensions: binary quantisation of the multivectors to cut memory, token pooling (ColPali's hierarchical pooling) to reduce vectors per page, and hybrid fusion of BM25 and ColQwen2 scores.
+
+## References
+
+* Faysse et al., *ColPali: Efficient Document Retrieval with Vision Language Models*, 2024. [arXiv:2407.01449](https://arxiv.org/abs/2407.01449) (ColQwen2 and the ViDoRe benchmark)
+* Qwen Team, *Qwen2.5-VL Technical Report*, 2025. [arXiv:2502.13923](https://arxiv.org/abs/2502.13923)
+* Qdrant docs: multivector representations and MaxSim.
+* Zhu et al., *TAT-DQA* (the financial-report source of `vidore/tatdqa_test`).
+
+## License
+
+MIT

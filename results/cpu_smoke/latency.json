@@ -1,0 +1,24 @@
+{
+  "client": {
+    "n": 36,
+    "mean_ms": 3.7,
+    "p50_ms": 3.6,
+    "p95_ms": 4.1,
+    "p99_ms": 4.4,
+    "max_ms": 4.4
+  },
+  "server": {
+    "n": 36,
+    "mean_ms": 3.0,
+    "p50_ms": 3.0,
+    "p95_ms": 3.2,
+    "p99_ms": 3.6,
+    "max_ms": 3.7
+  },
+  "service": {
+    "status": "ok",
+    "embedder": "hashing",
+    "generator": "extractive",
+    "pages_indexed": 12
+  }
+}
