@@ -24,6 +24,7 @@ class QwenVLGenerator(ChatGenerator):
         self,
         model_name: str = "Qwen/Qwen2.5-VL-3B-Instruct",
         device: str = "auto",
+        dtype: str = "auto",
         max_new_tokens: int = 256,
         min_pixels: int = 256 * 28 * 28,
         max_pixels: int = 1280 * 28 * 28,
@@ -31,13 +32,10 @@ class QwenVLGenerator(ChatGenerator):
         import torch
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
-        from ..embedders.colqwen import pick_device
+        from ..embedders.colqwen import pick_device, pick_dtype
 
         self.device = pick_device(device)
-        if self.device == "cuda":
-            dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-        else:
-            dtype = torch.float32
+        dtype = pick_dtype(self.device, dtype)
         log.info("loading %s on %s (%s)", model_name, self.device, dtype)
         self.model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
             model_name, dtype=dtype, device_map=self.device, attn_implementation="sdpa"

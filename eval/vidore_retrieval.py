@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -258,7 +259,7 @@ def main(argv=None):
     if "colqwen2" in args.methods:
         from mmrag.embedders.colqwen import ColQwen2Embedder
 
-        embedders["colqwen2"] = ColQwen2Embedder(args.colqwen_model)
+        embedders["colqwen2"] = ColQwen2Embedder(args.colqwen_model, dtype=os.environ.get("MMRAG_DTYPE", "auto"))
     if "hashing" in args.methods:
         from mmrag.embedders.hashing import HashingEmbedder
 

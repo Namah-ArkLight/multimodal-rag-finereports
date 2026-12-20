@@ -1,5 +1,7 @@
 # Multimodal RAG over Financial Reports
 
+[![ci](https://github.com/Namah-ArkLight/multimodal-rag-finereports/actions/workflows/ci.yml/badge.svg)](https://github.com/Namah-ArkLight/multimodal-rag-finereports/actions/workflows/ci.yml) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_eval.ipynb)
+
 Question answering over long financial PDFs (annual reports) where the answer often lives in a **table or chart**, not in running text. Pages are indexed **as images** with **ColQwen2** late-interaction embeddings in **Qdrant**, answered by **Qwen2.5-VL** reading the retrieved page images, and orchestrated by a **LangGraph** agent that rewrites weak queries and checks its own answers. Retrieval is evaluated on the **ViDoRe** benchmark against a text-only (OCR + BM25) baseline.
 
 ```
@@ -69,7 +71,7 @@ The defaults (`MMRAG_EMBEDDER=hashing`, `MMRAG_GENERATOR=extractive`) are test d
 
 ### GPU (free Colab / Kaggle T4)
 
-Open `notebooks/gpu_eval.ipynb`, choose a T4 runtime and run all cells. Or by hand:
+Click **Open in Colab** above, choose Runtime > Change runtime type > T4 GPU, and run the cells top to bottom. The notebook clones this repo itself. Or by hand:
 
 ```bash
 pip install -e ".[gpu,api]"

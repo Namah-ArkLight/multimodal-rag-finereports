@@ -38,6 +38,19 @@ def strip_padding(embeddings, attention_mask) -> list[np.ndarray]:
     return out
 
 
+def pick_dtype(device: str, dtype: str = "auto"):
+    """``auto``: bfloat16 on Ampere or newer GPUs, float16 on older ones (a T4
+    only emulates bfloat16, which is much slower), float32 on CPU.
+    Override with MMRAG_DTYPE=bfloat16|float16|float32."""
+    import torch
+
+    if dtype != "auto":
+        return getattr(torch, dtype)
+    if device == "cuda":
+        return torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+    return torch.float32
+
+
 def pick_device(device: str = "auto") -> str:
     import torch
 
@@ -58,6 +71,7 @@ class ColQwen2Embedder(MultiVectorEmbedder):
         self,
         model_name: str = "vidore/colqwen2-v1.0",
         device: str = "auto",
+        dtype: str = "auto",
         image_batch_size: int = 4,
         query_batch_size: int = 32,
     ):
@@ -65,11 +79,7 @@ class ColQwen2Embedder(MultiVectorEmbedder):
         from colpali_engine.models import ColQwen2, ColQwen2Processor
 
         self.device = pick_device(device)
-        if self.device == "cuda":
-            # T4/V100 have no fast bf16; Ampere+ does.
-            dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-        else:
-            dtype = torch.float32
+        dtype = pick_dtype(self.device, dtype)
         log.info("loading %s on %s (%s)", model_name, self.device, dtype)
         self.model = ColQwen2.from_pretrained(model_name, dtype=dtype, device_map=self.device).eval()
         self.processor = ColQwen2Processor.from_pretrained(model_name)

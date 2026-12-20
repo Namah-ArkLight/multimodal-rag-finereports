@@ -50,6 +50,7 @@ class Settings:
     openai_base_url: str = ""  # e.g. a vLLM server: http://localhost:8000/v1
     openai_model: str = ""
     device: str = "auto"  # auto | cuda | cpu | mps
+    dtype: str = "auto"  # auto | bfloat16 | float16 | float32
     max_new_tokens: int = 256
 
     # retrieval + agent

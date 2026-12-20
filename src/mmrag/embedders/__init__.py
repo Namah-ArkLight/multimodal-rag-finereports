@@ -8,7 +8,7 @@ def build_embedder(settings) -> MultiVectorEmbedder:
     if settings.embedder == "colqwen2":
         from .colqwen import ColQwen2Embedder
 
-        return ColQwen2Embedder(settings.colqwen_model, device=settings.device)
+        return ColQwen2Embedder(settings.colqwen_model, device=settings.device, dtype=settings.dtype)
     raise ValueError(f"unknown embedder: {settings.embedder!r}")
 
 
