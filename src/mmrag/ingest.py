@@ -57,12 +57,33 @@ def page_text(page: "pymupdf.Page", y_tol: float = 3.0) -> str:
     return "\n".join(" ".join(x[4] for x in sorted(line, key=lambda x: x[0])) for line in lines)
 
 
+def _find_tesseract() -> str | None:
+    """$TESSERACT_CMD, then PATH, then the Windows installer's default folders.
+
+    The UB-Mannheim Windows installer does not add Tesseract to PATH, so
+    without this OCR silently turns off on Windows.
+    """
+    import os
+    import shutil
+
+    if os.environ.get("TESSERACT_CMD"):
+        return os.environ["TESSERACT_CMD"]
+    if found := shutil.which("tesseract"):
+        return found
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA") and Path(os.environ["LOCALAPPDATA"]) / "Programs"):
+        if base and (exe := Path(base) / "Tesseract-OCR" / "tesseract.exe").exists():
+            return str(exe)
+    return None
+
+
 def ocr_image(image: Image.Image) -> str:
     try:
         import pytesseract
     except ImportError:  # pragma: no cover - optional
         log.warning("pytesseract not installed; skipping OCR")
         return ""
+    if cmd := _find_tesseract():
+        pytesseract.pytesseract.tesseract_cmd = cmd
     try:
         return pytesseract.image_to_string(image)
     except pytesseract.TesseractNotFoundError:  # pragma: no cover - env specific
