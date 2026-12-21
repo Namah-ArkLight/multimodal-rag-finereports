@@ -32,14 +32,14 @@ Text-only RAG first turns a PDF into text: OCR, layout parsing, chunking. Tables
 
 ## Results
 
-> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The GPU numbers below have **not been run yet**. Fill them in from `results/` after running `notebooks/gpu_eval.ipynb`. Do not quote numbers that are not in a results file.
+> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The ViDoRe numbers on `tatdqa_test` were measured on 21 December 2026 with `notebooks/gpu_eval.ipynb` ([results/vidore_tatdqa_test.md](results/vidore_tatdqa_test.md)). Every `[X]` has **not been run yet** and gets filled in from `results/`. Do not quote numbers that are not in a results file.
 
 **Retrieval on ViDoRe** (`python -m eval.vidore_retrieval`)
 
 | Dataset | Method | nDCG@5 | Recall@1 | Recall@5 |
 |---|---|---|---|---|
-| tatdqa_test | ColQwen2 (this repo, Qdrant MaxSim) | [X] | [X] | [X] |
-| tatdqa_test | Tesseract OCR + BM25 | [X] | [X] | [X] |
+| tatdqa_test (1,646 queries) | ColQwen2 (this repo, Qdrant MaxSim) | **0.814** | 0.697 | 0.911 |
+| tatdqa_test (1,646 queries) | Tesseract OCR + BM25 | 0.546 | 0.407 | 0.671 |
 | shiftproject_test | ColQwen2 | [X] | [X] | [X] |
 | shiftproject_test | Tesseract OCR + BM25 | [X] | [X] | [X] |
 
@@ -135,7 +135,7 @@ tests/           pytest suite
 
 ## Limitations and next steps
 
-* GPU numbers are pending. Run the notebook and fill in the tables.
+* Answer accuracy, latency and `shiftproject_test` are still to be measured. Run the notebook and fill in the tables.
 * The baseline's text extraction (`MMRAG_TEXT_MODE=rows`) keeps table rows on one line and reads text columns and two-page spreads one after the other, using word positions only. Tables whose cells are mostly text can still be read column by column. A layout parser (e.g. table detection) would give a stronger text baseline.
 * One page per retrieval unit. Facts that span pages (a table that continues) depend on `CONTEXT_PAGES`.
 * The verifier uses the same VLM as the generator. A separate judge, or checking that the cited figure appears on the page, would be stronger.

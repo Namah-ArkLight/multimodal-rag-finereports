@@ -6,7 +6,7 @@ has produced it, and keep the results file in the repo so it can be shown in an 
 | CV phrase | Command (GPU unless noted) | Where the number is |
 |---|---|---|
 | Indexed **[X]K pages** of **[X] Indian company annual reports** | `python -m mmrag.cli ingest data/reports/` (notebook step 3) | `pages_indexed` and `documents` in the printed JSON |
-| **nDCG@5 of [X]** on **ViDoRe** | `python -m eval.vidore_retrieval --datasets vidore/tatdqa_test --methods colqwen2 bm25_ocr` (step 2) | `results/vidore_*.md`, row `colqwen2`, column `ndcg@5`. Say which ViDoRe subset (e.g. "TAT-DQA subset of ViDoRe"). |
+| **nDCG@5 of 0.814** on **ViDoRe** (TAT-DQA subset; OCR + BM25 baseline: 0.546) | `python -m eval.vidore_retrieval --datasets vidore/tatdqa_test --methods colqwen2 bm25_ocr` (step 2) | `results/vidore_*.md`, row `colqwen2`, column `ndcg@5`. Say which ViDoRe subset (e.g. "TAT-DQA subset of ViDoRe"). |
 | **table/chart answer accuracy from [X]% to [X]%** vs. a **text-only RAG baseline** | `python -m eval.qa_accuracy data/qa/annual_reports_qa.jsonl` (step 4) | `results/qa_*.json`: `text_only.table/chart.accuracy` -> `multimodal.table/chart.accuracy`. Review the predictions CSV first. |
 | **<[X]s p95 latency** | `python -m eval.latency --url http://localhost:8000 --questions data/qa/annual_reports_qa.jsonl` (step 5) | `results/latency_*.json`, `client.p95_ms` / 1000. Mention the GPU (T4). |
 
