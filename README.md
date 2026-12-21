@@ -32,7 +32,7 @@ Text-only RAG first turns a PDF into text: OCR, layout parsing, chunking. Tables
 
 ## Results
 
-> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The ViDoRe numbers on `tatdqa_test` were measured on 21 December 2026 with `notebooks/gpu_eval.ipynb` ([results/vidore_tatdqa_test.md](results/vidore_tatdqa_test.md)). Every `[X]` has **not been run yet** and gets filled in from `results/`. Do not quote numbers that are not in a results file.
+> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The ViDoRe numbers on `tatdqa_test` were measured on 21 December 2026 with `notebooks/gpu_eval.ipynb` ([results/vidore_20261221T154104Z.json](results/vidore_20261221T154104Z.json)). Every `[X]` has **not been run yet** and gets filled in from `results/`. Do not quote numbers that are not in a results file.
 
 **Retrieval on ViDoRe** (`python -m eval.vidore_retrieval`)
 

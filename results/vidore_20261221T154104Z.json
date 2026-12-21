@@ -1,0 +1,47 @@
+{
+  "run_at_utc": "20261221T154104Z",
+  "args": {
+    "datasets": [
+      "vidore/tatdqa_test"
+    ],
+    "methods": [
+      "colqwen2",
+      "bm25_ocr"
+    ],
+    "colqwen_model": "vidore/colqwen2-v1.0",
+    "max_queries": null,
+    "prefetch_k": 0,
+    "out": "results"
+  },
+  "results": {
+    "tatdqa_test": {
+      "colqwen2": {
+        "ndcg@1": 0.6980558930741191,
+        "recall@1": 0.6968408262454435,
+        "ndcg@5": 0.8142769412813046,
+        "recall@5": 0.910996354799514,
+        "ndcg@10": 0.8271571803581524,
+        "recall@10": 0.9501822600243013,
+        "mrr@10": 0.7875448417520107,
+        "n_queries": 1646,
+        "timing_index_s_per_page": 0.7113,
+        "timing_query_ms_mean": 246.8868,
+        "timing_mean_vectors_per_page": 752.9206,
+        "confidence_threshold": {
+          "threshold": 0.6705,
+          "balanced_accuracy": 0.579
+        }
+      },
+      "bm25_ocr": {
+        "ndcg@1": 0.40765492102065615,
+        "recall@1": 0.40704738760631837,
+        "ndcg@5": 0.5458054784775649,
+        "recall@5": 0.6707168894289186,
+        "ndcg@10": 0.5726214420317898,
+        "recall@10": 0.7524301336573511,
+        "mrr@10": 0.5158674709251866,
+        "n_queries": 1646
+      }
+    }
+  }
+}
