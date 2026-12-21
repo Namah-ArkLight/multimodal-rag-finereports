@@ -1,5 +1,6 @@
 """Offline tests of the evaluation harness (the real ViDoRe run needs a GPU)."""
 
+import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from eval.latency import percentiles
@@ -82,3 +83,37 @@ def test_qa_helpers(tmp_path):
 def test_percentiles():
     out = percentiles([float(x) for x in range(1, 101)])
     assert out["n"] == 100 and out["p50_ms"] == 50.5 and out["p95_ms"] == 95.0
+
+
+def test_qa_run_continues_after_a_stop(tmp_path):
+    from types import SimpleNamespace
+
+    from eval.qa_accuracy import run
+
+    class FakeRAG:
+        def __init__(self, stop_at=None):
+            self.asked, self.stop_at = [], stop_at
+
+        def ask(self, question):
+            if question == self.stop_at:
+                raise RuntimeError("session ended")
+            self.asked.append(question)
+            return SimpleNamespace(answer="42", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
+
+        ask_text_baseline = ask
+
+    qs = [{"id": f"q{i}", "type": "table", "question": f"question {i}", "answer": "42"} for i in range(3)]
+    progress = tmp_path / "qa_progress.jsonl"
+    with pytest.raises(RuntimeError):
+        run(qs, FakeRAG(stop_at="question 2"), progress, {"model": "a"})
+    with progress.open("a", encoding="utf-8") as f:
+        f.write('\n{"setup": {"mod')  # cut off mid-write
+
+    rag = FakeRAG()
+    records = run(qs, rag, progress, {"model": "a"})
+    assert [r["id"] for r in records] == ["q0", "q1", "q2"]
+    assert set(rag.asked) == {"question 2"}
+
+    other = FakeRAG()
+    run(qs, other, progress, {"model": "b"})
+    assert len(set(other.asked)) == 3

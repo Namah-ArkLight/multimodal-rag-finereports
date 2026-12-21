@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 from dataclasses import asdict
+from pathlib import Path
 
 from .config import Settings
 
@@ -16,6 +17,7 @@ def main(argv: list[str] | None = None) -> None:
     ing = sub.add_parser("ingest", help="render, embed and index PDFs")
     ing.add_argument("paths", nargs="+", help="PDF files or folders")
     ing.add_argument("--max-pages", type=int, default=None)
+    ing.add_argument("--summary", default=None, help="also write the page and report counts to this JSON file")
     ask = sub.add_parser("ask", help="answer a question")
     ask.add_argument("question")
     ask.add_argument("--text-baseline", action="store_true", help="use the text-only RAG baseline")
@@ -30,7 +32,11 @@ def main(argv: list[str] | None = None) -> None:
         if args.cmd == "ingest":
             pages = rag.ingest(args.paths, max_pages=args.max_pages)
             docs = sorted({p.doc_id for p in pages})
-            print(json.dumps({"documents": docs, "pages_indexed": len(pages), "collection_size": rag.store.count()}))
+            summary = json.dumps({"documents": docs, "pages_indexed": len(pages), "collection_size": rag.store.count()})
+            print(summary)
+            if args.summary:
+                Path(args.summary).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.summary).write_text(summary + "\n", encoding="utf-8")
         else:
             ans = rag.ask_text_baseline(args.question) if args.text_baseline else rag.ask(args.question)
             print(json.dumps(asdict(ans), indent=2, ensure_ascii=False))

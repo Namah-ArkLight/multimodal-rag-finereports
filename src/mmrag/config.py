@@ -36,6 +36,7 @@ class Settings:
     qdrant_url: str = ""  # e.g. http://localhost:6333 ; empty -> embedded Qdrant
     qdrant_path: str = ""  # embedded Qdrant folder; empty -> <data_dir>/qdrant ; ":memory:" -> in-memory
     collection: str = "finreports"
+    embeddings_dir: str = ""  # keep each report's page embeddings here and reuse them; empty -> off
 
     # ingestion
     render_dpi: int = 144  # ~1190x1684 px for A4; ColQwen2 resizes internally

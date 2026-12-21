@@ -32,7 +32,9 @@ _lock = threading.Lock()  # models are not re-entrant; serialise GPU work
 
 @lru_cache(maxsize=1)
 def get_rag() -> MultimodalRAG:
-    return MultimodalRAG(Settings.from_env())
+    rag = MultimodalRAG(Settings.from_env())
+    rag.generator  # load it now, not inside the first query
+    return rag
 
 
 class QueryIn(BaseModel):

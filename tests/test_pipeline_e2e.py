@@ -50,3 +50,42 @@ def test_cli(tmp_path, synthetic, monkeypatch, capsys):
     cli_main(["ask", "What was the EBITDA margin?"])
     ans = json.loads(capsys.readouterr().out)
     assert ans["citations"]
+
+
+def test_ingest_does_not_load_the_generator(synthetic, tmp_path, monkeypatch):
+    import mmrag.pipeline as pipeline
+    from mmrag.config import Settings
+
+    def fail(settings):
+        raise AssertionError("indexing loaded the answer model")
+
+    monkeypatch.setattr(pipeline, "build_generator", fail)
+    rag = pipeline.MultimodalRAG(Settings(data_dir=tmp_path / "data", qdrant_path=":memory:"))
+    try:
+        pdf = sorted((synthetic / "pdfs").glob("*.pdf"))[0]
+        assert len(rag.ingest([pdf], max_pages=1)) == 1
+    finally:
+        rag.close()
+
+
+def test_saved_embeddings_are_reused(synthetic, tmp_path, monkeypatch):
+    import numpy as np
+
+    from mmrag.config import Settings
+    from mmrag.pipeline import MultimodalRAG
+
+    pdf = sorted((synthetic / "pdfs").glob("*.pdf"))[0]
+    question = _questions(synthetic)[0]["question"]
+    hits, embs = [], []
+    for run in ("first", "second"):
+        rag = MultimodalRAG(
+            Settings(data_dir=tmp_path / run, qdrant_path=":memory:", embeddings_dir=str(tmp_path / "saved"))
+        )
+        if run == "second":
+            monkeypatch.setattr(rag.embedder, "embed_pages", lambda pages: 1 / 0)
+        pages = rag.ingest([pdf])
+        embs.append(rag._page_embeddings(pages))
+        hits.append([(h.page.key, h.score) for h in rag.retrieve(question)])
+        rag.close()
+    assert hits[0] == hits[1]
+    assert all(np.array_equal(a, b) for a, b in zip(*embs, strict=True))

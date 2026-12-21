@@ -17,6 +17,10 @@ so the gap measures what reading the page image adds.
 Scoring is automatic (``eval.metrics.answer_correct``: numbers within 1%,
 otherwise normalised substring). Every prediction is written to a CSV with an
 empty ``manual_check`` column: review it before quoting a number.
+
+Each answered question is saved to ``qa_progress.jsonl`` in ``--out`` straight
+away. If the run stops, the same command continues from there; the file is
+removed once the final results are written.
 """
 
 from __future__ import annotations
@@ -83,9 +87,30 @@ def summarize(records: list[dict]) -> dict:
     return out
 
 
-def run(questions: list[dict], rag) -> list[dict]:
+def load_progress(path: Path, setup: dict) -> dict[str, dict]:
+    """Records saved by an interrupted run with the same setup, by question id."""
+    done = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:  # the line being written when the run stopped
+                continue
+            if row["setup"] == setup:
+                done[row["record"]["id"]] = row["record"]
+    return done
+
+
+def run(questions: list[dict], rag, progress: Path | None = None, setup: dict | None = None) -> list[dict]:
     records = []
+    done = load_progress(progress, setup or {}) if progress else {}
+    if done:
+        logging.info("continuing: %d of %d questions already answered", len(done), len(questions))
     for q in questions:
+        old = done.get(q["id"])
+        if old and (old["question"], old["gold"]) == (q["question"], q["answer"]):
+            records.append(old)
+            continue
         mm = rag.ask(q["question"])
         tx = rag.ask_text_baseline(q["question"])
         records.append(
@@ -105,6 +130,9 @@ def run(questions: list[dict], rag) -> list[dict]:
                 "manual_check": "",
             }
         )
+        if progress:
+            with progress.open("a", encoding="utf-8") as f:
+                f.write("\n" + json.dumps({"setup": setup or {}, "record": records[-1]}, ensure_ascii=False))
         logging.info("%s mm=%s text=%s", q["id"], records[-1]["multimodal_correct"], records[-1]["text_only_correct"])
     return records
 
@@ -120,11 +148,15 @@ def main(argv=None):
 
     settings = Settings.from_env()
     rag = MultimodalRAG(settings)
-    records = run(load_questions(args.questions), rag)
-    summary = summarize(records)
-
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    progress = out / "qa_progress.jsonl"
+    # anything that changes the answers: a saved answer is reused only if all of it matches
+    setup = {k: str(v) for k, v in vars(settings).items() if k not in ("data_dir", "embeddings_dir", "extra")}
+    setup["pages_indexed"] = str(rag.store.count())
+    records = run(load_questions(args.questions), rag, progress, setup)
+    summary = summarize(records)
+
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     (out / f"qa_{stamp}.json").write_text(
         json.dumps({"run_at_utc": stamp, "embedder": settings.embedder, "generator": settings.generator,
@@ -134,6 +166,7 @@ def main(argv=None):
         w = csv.DictWriter(f, fieldnames=list(records[0].keys()))
         w.writeheader()
         w.writerows(records)
+    progress.unlink(missing_ok=True)
     print(json.dumps(summary, indent=2))
 
 
