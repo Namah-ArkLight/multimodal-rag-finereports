@@ -40,7 +40,7 @@ class Settings:
     # ingestion
     render_dpi: int = 144  # ~1190x1684 px for A4; ColQwen2 resizes internally
     ocr_if_no_text: bool = True  # OCR scanned pages so the text baseline is fair
-    text_mode: str = "rows"  # rows (table-friendly) | blocks (multi-column-friendly); baseline text only
+    text_mode: str = "rows"  # rows (keeps table rows, follows columns) | blocks (PyMuPDF's order); baseline text only
 
     # models
     embedder: str = "hashing"  # hashing | colqwen2

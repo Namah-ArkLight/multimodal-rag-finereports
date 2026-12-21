@@ -24,6 +24,8 @@ from .types import Page
 log = logging.getLogger(__name__)
 
 MIN_TEXT_CHARS = 30  # fewer characters than this -> treat the page as scanned
+MIN_COLUMN_LINES = 5  # fewer lines than this side by side -> not treated as columns
+MIN_GUTTER = 8  # points of white space between two text columns
 
 
 def slugify(stem: str) -> str:
@@ -37,24 +39,91 @@ def doc_id_for(pdf_path: Path) -> str:
     return f"{stem}-{h}"
 
 
-def page_text(page: "pymupdf.Page", y_tol: float = 3.0) -> str:
-    """Page text with table rows kept on one line.
-
-    PyMuPDF's default output puts each table cell in its own block, which
-    separates a row label from its values ("Revenue\n9,305\n8,185"). Grouping
-    words by baseline restores "Revenue 9,305 8,185", which gives the text-only
-    baseline a fair chance on tables.
-    """
-    words = page.get_text("words")  # x0, y0, x1, y1, word, block, line, word_no
-    if not words:
-        return ""
+def _lines(words: list[tuple], y_tol: float) -> list[list[tuple]]:
+    """Group words into baseline-aligned lines, each sorted left to right."""
     lines: list[list[tuple]] = []
     for w in sorted(words, key=lambda w: (w[3], w[0])):
         if lines and abs(lines[-1][0][3] - w[3]) <= y_tol:
             lines[-1].append(w)
         else:
             lines.append([w])
-    return "\n".join(" ".join(x[4] for x in sorted(line, key=lambda x: x[0])) for line in lines)
+    return [sorted(line, key=lambda w: w[0]) for line in lines]
+
+
+def _is_word(token: str) -> bool:
+    """A word rather than a figure or a note number: "Revenue", not "9,305" or "3(C)"."""
+    token = token.lstrip("(‘’“”'\"•-–")
+    return token[:1].isalpha()
+
+
+def _is_column(lines: list[list[tuple]]) -> bool:
+    """True if the lines read on their own: enough words, starting with text rather than figures."""
+    if len(lines) < MIN_COLUMN_LINES:
+        return False
+    words = sum(_is_word(w[4]) for line in lines for w in line) / len(lines)
+    lettered = sum(_is_word(line[0][4]) for line in lines) / len(lines)
+    return words >= 3 and lettered >= 0.6
+
+
+def _split_at(words: list[tuple], x: float, y_tol: float) -> tuple[float, float] | None:
+    """The tallest band (top, bottom) in which ``x`` is a gutter between two columns."""
+    half = MIN_GUTTER / 2
+    walls = sorted({w[3] for w in words if w[0] < x + half and w[2] > x - half})
+    # A run of figures right of the gutter is the value columns of one table: do not cut through it.
+    run: list[float] = []
+    for line in [*_lines([w for w in words if w[0] >= x], y_tol), None]:
+        if line is not None and not _is_word(line[0][4]):
+            run.append(line[0][3])
+            continue
+        if len(run) >= 3:
+            walls += run
+        run = []
+    walls.sort()
+    best = None
+    for top, bottom in zip([float("-inf"), *walls], [*walls, float("inf")]):
+        band = [w for w in words if top + y_tol < w[3] < bottom - y_tol]
+        left = _lines([w for w in band if w[2] <= x], y_tol)
+        right = _lines([w for w in band if w[0] >= x], y_tol)
+        if _is_column(left) and _is_column(right) and (best is None or len(band) > best[0]):
+            best = (len(band), top + y_tol, bottom - y_tol)
+    return best[1:] if best else None
+
+
+def _reading_order(words: list[tuple], y_tol: float, depth: int = 0) -> list[list[tuple]]:
+    """Lines in reading order: columns one after another, table rows kept whole."""
+    if depth < 8 and len(words) >= 6 * MIN_COLUMN_LINES:
+        x0, x1 = min(w[0] for w in words), max(w[2] for w in words)
+        best = None
+        for i in range(3, 38):  # try a gutter every 2.5% of the width
+            x = x0 + (x1 - x0) * i / 40
+            if band := _split_at(words, x, y_tol):
+                size = sum(band[0] < w[3] < band[1] for w in words)
+                if best is None or size > best[0]:
+                    best = (size, x, band)
+        if best:
+            _, x, (top, bottom) = best
+            inside = [w for w in words if top < w[3] < bottom]
+            parts = (
+                [w for w in words if w[3] <= top],
+                [w for w in inside if w[2] <= x],
+                [w for w in inside if w[0] >= x],
+                [w for w in words if w[3] >= bottom],
+            )
+            return [line for part in parts for line in _reading_order(part, y_tol, depth + 1)]
+    return _lines(words, y_tol)
+
+
+def page_text(page: "pymupdf.Page", y_tol: float = 3.0) -> str:
+    """Page text in reading order, with table rows kept on one line.
+
+    PyMuPDF's default output puts each table cell in its own block, which
+    separates a row label from its values ("Revenue\n9,305\n8,185"). Grouping
+    words by baseline restores "Revenue 9,305 8,185", but on its own it also
+    reads straight across text columns and two-page spreads. So columns are
+    split first, and only where both sides read as text.
+    """
+    words = page.get_text("words")  # x0, y0, x1, y1, word, block, line, word_no
+    return "\n".join(" ".join(w[4] for w in line) for line in _reading_order(words, y_tol))
 
 
 def _find_tesseract() -> str | None:
@@ -101,9 +170,9 @@ def render_pdf(
 ) -> list[Page]:
     """Render every page of ``pdf_path`` to PNG under ``out_dir/<doc_id>/``.
 
-    ``text_mode`` controls the baseline's text: ``rows`` (default) rebuilds
-    table rows from word positions; ``blocks`` keeps PyMuPDF's reading order,
-    which suits multi-column narrative pages better.
+    ``text_mode`` controls the baseline's text: ``rows`` (default) follows
+    columns and rebuilds table rows from word positions (see ``page_text``);
+    ``blocks`` keeps PyMuPDF's own order.
     """
     pdf_path = Path(pdf_path)
     doc_id = doc_id_for(pdf_path)

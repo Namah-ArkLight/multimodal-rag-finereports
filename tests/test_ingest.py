@@ -1,4 +1,6 @@
-from mmrag.ingest import doc_id_for, read_manifest, render_pdf, write_manifest
+import pymupdf
+
+from mmrag.ingest import doc_id_for, page_text, read_manifest, render_pdf, write_manifest
 
 
 def test_render_and_text_sources(synthetic, tmp_path):
@@ -38,3 +40,34 @@ def test_rows_mode_keeps_table_rows_together(synthetic, tmp_path):
     row_line = next(line for line in rows.splitlines() if line.startswith("Revenue from operations"))
     assert any(ch.isdigit() for ch in row_line)  # label and values on one line
     assert "Revenue from operations\n" in blocks  # PyMuPDF's default splits the cells
+
+
+LEFT = ["Revenue grew on strong demand", "across every region this year and", "margins improved as costs fell", "The board has recommended a", "final dividend to shareholders", "subject to approval at the meeting"]
+RIGHT = ["Cash flows stayed healthy and", "the company repaid all of its", "borrowings during the period", "Capital spending was directed at", "new plants and digital systems", "that open in the coming year"]
+TABLE = [("Revenue from operations", "9,305", "8,185"), ("Employee benefit expenses", "2,410", "2,120"), ("Finance costs for the year", "221", "207"),
+         ("Profit before tax", "1,940", "1,655"), ("Tax expense for the year", "485", "410"), ("Profit after tax", "1,455", "1,245")]
+
+
+def _page(width, *columns):
+    page = pymupdf.open().new_page(width=width, height=842)
+    for x, y, lines in columns:
+        for i, line in enumerate(lines):
+            page.insert_text((x, y + 16 * i), line, fontsize=10)
+    return page
+
+
+def test_columns_are_read_one_after_the_other():
+    lines = page_text(_page(595, (50, 100, LEFT), (320, 100, RIGHT))).splitlines()
+    assert lines == LEFT + RIGHT
+
+
+def test_table_below_columns_keeps_its_rows():
+    cells = [(x, 300, [row[i] for row in TABLE]) for i, x in enumerate((50, 330, 450))]
+    lines = page_text(_page(595, (50, 100, LEFT), (320, 100, RIGHT), *cells)).splitlines()
+    assert lines == LEFT + RIGHT + [" ".join(row) for row in TABLE]
+
+
+def test_two_page_spread_keeps_both_tables_apart():
+    cells = [(x0 + x, 100, [row[i] for row in TABLE]) for x0 in (50, 645) for i, x in enumerate((0, 280, 400))]
+    lines = page_text(_page(1190, *cells)).splitlines()
+    assert lines == [" ".join(row) for row in TABLE] * 2

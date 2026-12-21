@@ -136,7 +136,7 @@ tests/           pytest suite
 ## Limitations and next steps
 
 * GPU numbers are pending. Run the notebook and fill in the tables.
-* The baseline's row-rebuilding text extraction (`MMRAG_TEXT_MODE=rows`) helps tables but can interleave two-column narrative; `blocks` mode does the opposite. A layout parser (e.g. table detection) would give a stronger text baseline.
+* The baseline's text extraction (`MMRAG_TEXT_MODE=rows`) keeps table rows on one line and reads text columns and two-page spreads one after the other, using word positions only. Tables whose cells are mostly text can still be read column by column. A layout parser (e.g. table detection) would give a stronger text baseline.
 * One page per retrieval unit. Facts that span pages (a table that continues) depend on `CONTEXT_PAGES`.
 * The verifier uses the same VLM as the generator. A separate judge, or checking that the cited figure appears on the page, would be stronger.
 * Possible extensions: binary quantisation of the multivectors to cut memory, token pooling (ColPali's hierarchical pooling) to reduce vectors per page, and hybrid fusion of BM25 and ColQwen2 scores.
