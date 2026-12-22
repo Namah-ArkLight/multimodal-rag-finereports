@@ -46,8 +46,8 @@ def pick_dtype(device: str, dtype: str = "auto"):
 
     if dtype != "auto":
         return getattr(torch, dtype)
-    if device == "cuda":
-        return torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+    if device.startswith("cuda"):
+        return torch.bfloat16 if torch.cuda.get_device_capability(device)[0] >= 8 else torch.float16
     return torch.float32
 
 
@@ -106,6 +106,8 @@ class ColQwen2Embedder(MultiVectorEmbedder):
                 with Image.open(p.image_path) as im:
                     images.append(im.convert("RGB"))
             out.extend(self.embed_images(images))
+            if len(out) % 100 < self.image_batch_size or len(out) == len(pages):
+                log.info("embedded %d of %d pages", len(out), len(pages))
         return out
 
     def embed_queries(self, queries: list[str]) -> list[np.ndarray]:

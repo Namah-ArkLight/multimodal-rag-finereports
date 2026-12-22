@@ -89,3 +89,17 @@ def test_saved_embeddings_are_reused(synthetic, tmp_path, monkeypatch):
         rag.close()
     assert hits[0] == hits[1]
     assert all(np.array_equal(a, b) for a, b in zip(*embs, strict=True))
+
+
+def test_second_gpu_gets_half_precision_too(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from mmrag.embedders.colqwen import pick_dtype
+
+    asked = []
+    cuda = SimpleNamespace(get_device_capability=lambda d=None: asked.append(d) or (7, 5))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda, float16="fp16", bfloat16="bf16", float32="fp32"))
+    assert pick_dtype("cuda:1") == "fp16"  # a T4; float32 would not fit next to ColQwen2
+    assert asked == ["cuda:1"]
+    assert pick_dtype("cpu") == "fp32"

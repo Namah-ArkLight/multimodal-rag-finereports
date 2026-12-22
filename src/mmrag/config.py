@@ -51,6 +51,7 @@ class Settings:
     openai_base_url: str = ""  # e.g. a vLLM server: http://localhost:8000/v1
     openai_model: str = ""
     device: str = "auto"  # auto | cuda | cpu | mps
+    vlm_device: str = ""  # GPU for the answer model, e.g. cuda:1 on a 2-GPU machine; empty -> same as device
     dtype: str = "auto"  # auto | bfloat16 | float16 | float32
     max_new_tokens: int = 256
 
