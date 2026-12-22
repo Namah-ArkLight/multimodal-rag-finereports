@@ -103,3 +103,18 @@ def test_second_gpu_gets_half_precision_too(monkeypatch):
     assert pick_dtype("cuda:1") == "fp16"  # a T4; float32 would not fit next to ColQwen2
     assert asked == ["cuda:1"]
     assert pick_dtype("cpu") == "fp32"
+
+
+def test_page_images_are_capped_at_1280_visual_tokens():
+    from PIL import Image
+
+    from mmrag.generators.qwen_vl import fit_to_pixels
+
+    cap = 1280 * 28 * 28
+    for size in [(1190, 1684), (2380, 1684), (595, 842), (100, 3000)]:
+        out = fit_to_pixels(Image.new("RGB", size), cap)
+        w, h = out.size
+        assert w % 28 == 0 and h % 28 == 0 and (w // 28) * (h // 28) <= 1280
+        assert abs(w / h - size[0] / size[1]) / (size[0] / size[1]) < 0.15
+    small = Image.new("RGB", (560, 784))
+    assert fit_to_pixels(small, cap) is small  # already fits: left alone

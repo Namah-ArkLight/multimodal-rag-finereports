@@ -32,6 +32,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from eval.metrics import answer_correct
 from mmrag.config import Settings
@@ -70,21 +71,46 @@ def summarize(records: list[dict]) -> dict:
         for system in ("multimodal", "text_only"):
             for group in ("all", r["type"]):
                 by[system][group].append(r[f"{system}_correct"])
+                by[system][f"{group}__err"].append(bool(r.get(f"{system}_error")))
                 if r.get(f"{system}_page_hit") is not None:
                     by[system][f"{group}__hit"].append(r[f"{system}_page_hit"])
     out = {}
     for system, groups in by.items():
         out[system] = {}
         for g, vals in groups.items():
-            if g.endswith("__hit"):
+            if g.endswith(("__hit", "__err")):
                 continue
             hits = groups.get(f"{g}__hit", [])
             out[system][g] = {
                 "n": len(vals),
                 "accuracy": round(sum(vals) / len(vals), 4) if vals else None,
                 "page_hit_rate": round(sum(hits) / len(hits), 4) if hits else None,
+                "errors": sum(groups.get(f"{g}__err", [])),
             }
     return out
+
+
+# Bump when a change alters the answers, so saved progress from older code is not reused.
+# 2: page images capped at 1280 visual tokens (they had been sent at full size).
+ANSWER_VERSION = 2
+
+
+def _ask(fn, question: str):
+    """Run one system; a GPU out-of-memory error costs that one answer, which
+    is scored wrong and counted in ``errors``, instead of the whole run."""
+    try:
+        return fn(question), ""
+    except Exception as e:
+        if type(e).__name__ != "OutOfMemoryError":
+            raise
+        import gc
+
+        import torch
+
+        gc.collect()
+        torch.cuda.empty_cache()
+        logging.warning("out of GPU memory on: %s", question)
+        return None, "out of GPU memory"
 
 
 def load_progress(path: Path, setup: dict) -> dict[str, dict]:
@@ -111,8 +137,10 @@ def run(questions: list[dict], rag, progress: Path | None = None, setup: dict | 
         if old and (old["question"], old["gold"]) == (q["question"], q["answer"]):
             records.append(old)
             continue
-        mm = rag.ask(q["question"])
-        tx = rag.ask_text_baseline(q["question"])
+        mm, mm_err = _ask(rag.ask, q["question"])
+        tx, tx_err = _ask(rag.ask_text_baseline, q["question"])
+        mm = mm or SimpleNamespace(answer="", citations=[], queries_tried=[], timings_ms={})
+        tx = tx or SimpleNamespace(answer="", citations=[], queries_tried=[], timings_ms={})
         records.append(
             {
                 "id": q["id"],
@@ -124,9 +152,11 @@ def run(questions: list[dict], rag, progress: Path | None = None, setup: dict | 
                 "multimodal_page_hit": page_hit(mm.citations, q),
                 "multimodal_rewrites": max(0, len(mm.queries_tried) - 1),
                 "multimodal_latency_ms": mm.timings_ms.get("total"),
+                "multimodal_error": mm_err,
                 "text_only_answer": tx.answer,
                 "text_only_correct": answer_correct(tx.answer, str(q["answer"])),
                 "text_only_page_hit": page_hit(tx.citations, q),
+                "text_only_error": tx_err,
                 "manual_check": "",
             }
         )
@@ -154,6 +184,7 @@ def main(argv=None):
     # anything that changes the answers: a saved answer is reused only if all of it matches
     setup = {k: str(v) for k, v in vars(settings).items() if k not in ("data_dir", "embeddings_dir", "extra")}
     setup["pages_indexed"] = str(rag.store.count())
+    setup["answer_version"] = str(ANSWER_VERSION)
     records = run(load_questions(args.questions), rag, progress, setup)
     summary = summarize(records)
 

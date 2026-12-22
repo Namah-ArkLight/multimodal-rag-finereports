@@ -3,18 +3,50 @@
 The 3B model in fp16 needs ~8 GB of VRAM, so it shares a free 16 GB T4 with
 ColQwen2. ``max_pixels`` caps the visual tokens per page (1280*28*28 ~ 1.0 MP,
 about 1280 tokens), which keeps three pages of context inside T4 memory while
-leaving table digits legible.
+leaving table digits legible. Pages are resized to that cap here, before the
+processor sees them: transformers 5 can keep the checkpoint's own 12.8 MP
+limit instead, which doubles the tokens of an A4 page and ran a T4 out of memory.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 
 from PIL import Image
 
 from .base import ChatGenerator, Parts
 
 log = logging.getLogger(__name__)
+
+
+def fit_to_pixels(im: Image.Image, max_pixels: int, factor: int = 28) -> Image.Image:
+    """Shrink ``im`` to sides that are multiples of ``factor`` with at most
+    ``max_pixels`` pixels (the rule of Qwen2-VL's ``smart_resize``), keeping the
+    aspect ratio. Each 28x28 block becomes one visual token."""
+    w, h = im.size
+    h_bar, w_bar = max(factor, round(h / factor) * factor), max(factor, round(w / factor) * factor)
+    if h_bar * w_bar > max_pixels:
+        beta = math.sqrt(h * w / max_pixels)
+        h_bar = max(factor, math.floor(h / beta / factor) * factor)
+        w_bar = max(factor, math.floor(w / beta / factor) * factor)
+    return im if (w_bar, h_bar) == (w, h) else im.resize((w_bar, h_bar), Image.BICUBIC)
+
+
+def _repeat_kv_on_old_gpus(torch, device: str) -> None:
+    """Before Ampere there is no flash kernel, and SDPA with ``enable_gqa`` then
+    falls back to the math kernel, which builds the full tokens x tokens
+    attention matrix (about 4 GB for three pages). Repeating the key/value heads
+    instead lets the memory-efficient kernel run. Same result, less memory."""
+    if not device.startswith("cuda") or torch.cuda.get_device_capability(device)[0] >= 8:
+        return
+    try:
+        from transformers.integrations import sdpa_attention
+    except ImportError:
+        return
+    if hasattr(sdpa_attention, "use_gqa_in_sdpa"):
+        sdpa_attention.use_gqa_in_sdpa = lambda *args, **kwargs: False
+        log.info("GPU before Ampere: attention repeats key/value heads instead of using enable_gqa")
 
 
 class QwenVLGenerator(ChatGenerator):
@@ -41,7 +73,10 @@ class QwenVLGenerator(ChatGenerator):
             model_name, dtype=dtype, device_map=self.device, attn_implementation="sdpa"
         ).eval()
         self.processor = AutoProcessor.from_pretrained(model_name, min_pixels=min_pixels, max_pixels=max_pixels)
+        self.max_pixels = max_pixels
         self.max_new_tokens = max_new_tokens
+        _repeat_kv_on_old_gpus(torch, self.device)
+        self._logged_size = False
         self._torch = torch
 
     def _chat(self, system: str, parts: Parts, max_new_tokens: int | None = None) -> str:
@@ -49,7 +84,7 @@ class QwenVLGenerator(ChatGenerator):
         for part in parts:
             if part["type"] == "image":
                 with Image.open(part["path"]) as im:
-                    images.append(im.convert("RGB"))
+                    images.append(fit_to_pixels(im.convert("RGB"), self.max_pixels))
                 content.append({"type": "image"})
             else:
                 content.append({"type": "text", "text": part["text"]})
@@ -61,6 +96,9 @@ class QwenVLGenerator(ChatGenerator):
         inputs = self.processor(text=[prompt], images=images or None, padding=True, return_tensors="pt").to(
             self.model.device
         )
+        if not self._logged_size:
+            log.info("first prompt: %d tokens for %d page image(s)", inputs["input_ids"].shape[1], len(images))
+            self._logged_size = True
         with self._torch.inference_mode():
             out = self.model.generate(
                 **inputs, max_new_tokens=max_new_tokens or self.max_new_tokens, do_sample=False

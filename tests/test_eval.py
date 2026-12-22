@@ -76,7 +76,7 @@ def test_qa_helpers(tmp_path):
         {"type": "table", "multimodal_correct": False, "text_only_correct": False, "multimodal_page_hit": None, "text_only_page_hit": None},
     ]
     s = summarize(recs)
-    assert s["multimodal"]["all"] == {"n": 2, "accuracy": 0.5, "page_hit_rate": 1.0}
+    assert s["multimodal"]["all"] == {"n": 2, "accuracy": 0.5, "page_hit_rate": 1.0, "errors": 0}
     assert s["text_only"]["chart"]["accuracy"] == 0.0
 
 
@@ -117,3 +117,45 @@ def test_qa_run_continues_after_a_stop(tmp_path):
     other = FakeRAG()
     run(qs, other, progress, {"model": "b"})
     assert len(set(other.asked)) == 3
+
+
+def test_out_of_memory_costs_one_answer_not_the_run(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    from eval.qa_accuracy import run, summarize
+
+    class OutOfMemoryError(RuntimeError):
+        pass
+
+    fake_torch = SimpleNamespace(cuda=SimpleNamespace(empty_cache=lambda: None))
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    class FakeRAG:
+        def ask(self, question):
+            if question == "big":
+                raise OutOfMemoryError("CUDA out of memory")
+            return SimpleNamespace(answer="42", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
+
+        ask_text_baseline = ask
+
+    qs = [{"id": "a", "type": "table", "question": "small", "answer": "42"},
+          {"id": "b", "type": "table", "question": "big", "answer": "42"}]
+    records = run(qs, FakeRAG(), tmp_path / "p.jsonl", {})
+    assert [r["multimodal_correct"] for r in records] == [True, False]
+    assert records[1]["multimodal_error"] == "out of GPU memory"
+    s = summarize(records)["multimodal"]
+    assert s["table"]["accuracy"] == 0.5 and s["table"]["errors"] == 1 and s["all"]["errors"] == 1
+
+
+def test_any_other_error_still_stops_the_run(tmp_path):
+    from eval.qa_accuracy import run
+
+    class FakeRAG:
+        def ask(self, question):
+            raise ValueError("bug")
+
+        ask_text_baseline = ask
+
+    with pytest.raises(ValueError):
+        run([{"id": "a", "type": "table", "question": "q", "answer": "1"}], FakeRAG(), tmp_path / "p.jsonl", {})
