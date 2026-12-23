@@ -93,6 +93,7 @@ def answer_correct(prediction: str, gold: str) -> bool:
       at the gold answer's precision, so "Rs 9,305 crore" and "9305.0" match
       "9,305", "23.18%" matches "23.2", but "9,350" does not.
     * Otherwise: the normalised gold string must appear in the prediction.
+    * A prediction that says "negative" has its numbers read as negative.
     * "NOT FOUND" is always wrong.
     """
     if not prediction or prediction.strip().upper().startswith("NOT FOUND"):
@@ -101,6 +102,8 @@ def answer_correct(prediction: str, gold: str) -> bool:
     gold_nums = parse_numbers(gold)
     if gold_nums:
         pred_nums = parse_numbers(prediction)
+        if re.search(r"\bnegative\b", prediction, re.I):  # "negative at 22,236" means -22,236
+            pred_nums = [-abs(p) for p in pred_nums]
         decimals = [_decimals(t) for t in gold_tokens if t.strip("()-").replace(",", "") not in ("", ".")]
         return all(any(round(p, d) == round(g, d) for p in pred_nums) for g, d in zip(gold_nums, decimals))
     g = normalize_text(gold)

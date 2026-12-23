@@ -65,7 +65,12 @@ def health() -> dict:
 def query(body: QueryIn) -> dict:
     rag = get_rag()
     with _lock:
-        ans = rag.ask_text_baseline(body.question) if body.text_baseline else rag.ask(body.question)
+        if body.text_baseline:
+            ans = rag.ask_text_baseline(body.question)
+        elif rag.settings.search == "hybrid":
+            ans = rag.ask_hybrid(body.question)
+        else:
+            ans = rag.ask(body.question)
     return asdict(ans)
 
 

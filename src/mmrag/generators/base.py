@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from typing import Literal
 
 from .. import prompts
 from ..types import Page
+
+_DEGENERATE = re.compile(r"^(.)\1{15,}")  # e.g. "!!!!!!!!": what non-finite scores decode to
+
+
+def is_degenerate(text: str) -> bool:
+    return bool(_DEGENERATE.match(text.strip()))
 
 Mode = Literal["image", "text"]
 # A chat turn is a list of parts: {"type": "text", "text": ...} or {"type": "image", "path": ...}

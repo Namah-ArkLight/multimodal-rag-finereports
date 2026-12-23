@@ -12,5 +12,8 @@ Every number quoted in the README or a CV must come from a file in this folder.
   agent's retry loop threw away its first answer: 44 of 100 questions went into it and only 3 of those came back
   right, and 4 answers were runs of "!". The code was changed after this run (the agent keeps its best answer,
   spreads get more image detail; `ANSWER_VERSION = 3`), so the next run replaces these numbers.
-* `gpu_check_*/`: the short diagnostic run (`notebooks/gpu_check_kaggle.ipynb`) before the next full run.
+* `gpu_check_20261223/`: the short diagnostic run (`notebooks/gpu_check_kaggle.ipynb`, 2 x T4) before the final run:
+  first-search ranks on the test and practice questions, the float16 "!!!" calls, memory on spreads, and the
+  practice questions answered in float16 by all three systems. The settings it led to are in `docs/FINAL_RUN.md`.
+  Its practice accuracy predates two scorer and gold-page fixes (see that file); it is not a final number.
 * `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.

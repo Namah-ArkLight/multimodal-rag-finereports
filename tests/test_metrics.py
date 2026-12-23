@@ -45,6 +45,8 @@ def test_parse_numbers_accounting_formats():
     [
         ("Revenue was Rs 9,305 crore [P1]", "9,305", True),
         ("Revenue was Rs 9,350 crore", "9,305", False),
+        ("Free cash flow was negative at 22,236 crore", "22,236", False),
+        ("Free cash flow was negative at 26,823 crore", "(26,823)", True),
         ("Revenue was 9305.0", "9,305", True),
         ("The margin was 23.18%", "23.2", True),
         ("Loss of (1,200)", "-1,200", True),

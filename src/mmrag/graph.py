@@ -24,7 +24,7 @@ from typing import Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .generators.base import Generator
+from .generators.base import Generator, is_degenerate
 from .types import Hit
 
 
@@ -109,12 +109,15 @@ def build_graph(
     def finish(state: RAGState) -> RAGState:
         """Pick the answer to return. ``best``: the answer that passed the check;
         if none did, the first real (not NOT FOUND) answer, which came from the
-        best-ranked pages. ``last``: whatever the final attempt said (run 1)."""
+        best-ranked pages (a run of one repeated character does not count). ``last``: whatever the final attempt said (run 1)."""
         attempts = state.get("attempts") or []
         if answer_policy == "last" or not attempts:
             return {}
         passed = [a for a in attempts if a["supported"]]
-        real = [a for a in attempts if not a["answer"].strip().upper().startswith("NOT FOUND")]
+        real = [
+            a for a in attempts
+            if not a["answer"].strip().upper().startswith("NOT FOUND") and not is_degenerate(a["answer"])
+        ]
         pick = (passed or real or attempts[-1:])[-1 if passed else 0]
         return {"answer": pick["answer"], "context_keys": pick["context_keys"]}
 

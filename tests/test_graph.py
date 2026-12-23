@@ -116,3 +116,8 @@ def test_last_policy_keeps_the_final_attempt_as_in_run_1():
 def test_all_not_found_returns_not_found():
     out = _three_rounds(ScriptedGen(["NOT FOUND"] * 3, []), "best")
     assert out["answer"] == "NOT FOUND"
+
+
+def test_a_run_of_exclamation_marks_is_not_a_real_answer():
+    out = _three_rounds(ScriptedGen(["!" * 40, "from p2", "NOT FOUND"], [False, False]), "best")
+    assert out["answer"] == "from p2"

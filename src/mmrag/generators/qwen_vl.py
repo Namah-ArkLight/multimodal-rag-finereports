@@ -12,16 +12,14 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 
 from PIL import Image
 
-from .base import ChatGenerator, Parts
+from .base import ChatGenerator, Parts, is_degenerate  # noqa: F401 (re-exported)
 
 log = logging.getLogger(__name__)
 
 A4_PIXELS = 1190 * 1684  # an A4 page rendered at the default 144 dpi
-_DEGENERATE = re.compile(r"^(.)\1{15,}")  # e.g. "!!!!!!!!": what NaN scores decode to
 
 
 def page_budget(im: Image.Image, max_pixels: int, scale_spreads: bool = True) -> int:
@@ -33,8 +31,6 @@ def page_budget(im: Image.Image, max_pixels: int, scale_spreads: bool = True) ->
     return int(max_pixels * min(2.0, max(1.0, im.width * im.height / A4_PIXELS)))
 
 
-def is_degenerate(text: str) -> bool:
-    return bool(_DEGENERATE.match(text.strip()))
 
 
 def fit_to_pixels(im: Image.Image, max_pixels: int, factor: int = 28) -> Image.Image:
@@ -99,12 +95,20 @@ class QwenVLGenerator(ChatGenerator):
         from ..embedders.colqwen import pick_device, pick_dtype
 
         self.device = pick_device(device)
+        if dtype == "auto" and self.device.startswith("cuda"):
+            # float16 overflows in the vision encoder on some pages (non-finite values from the
+            # first layer, decoded as "!!!!"; see results/gpu_check_20261223). bfloat16 has
+            # float32's range. A T4 emulates it: about 40% slower per answer, same memory.
+            dtype = "bfloat16"
         dtype = pick_dtype(self.device, dtype)
         log.info("loading %s on %s (%s)", model_name, self.device, dtype)
         self.model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
             model_name, dtype=dtype, device_map=self.device, attn_implementation="sdpa"
         ).eval()
-        self.processor = AutoProcessor.from_pretrained(model_name, min_pixels=min_pixels, max_pixels=max_pixels)
+        # The processor applies its own cap: set it to the largest budget (a spread's), since
+        # fit_to_pixels has already sized each page to its own budget.
+        cap = 2 * max_pixels if scale_spreads else max_pixels
+        self.processor = AutoProcessor.from_pretrained(model_name, min_pixels=min_pixels, max_pixels=cap)
         self.max_pixels = max_pixels
         self.scale_spreads = scale_spreads
         self.max_new_tokens = max_new_tokens

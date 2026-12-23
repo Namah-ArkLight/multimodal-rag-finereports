@@ -1,0 +1,597 @@
+{
+  "run_at_utc": "20261223T100818Z",
+  "environment": {
+    "torch": "2.11.0+cu130",
+    "transformers": "5.20.2",
+    "gpus": [
+      "Tesla T4",
+      "Tesla T4"
+    ]
+  },
+  "pages_indexed": 2250,
+  "search": {
+    "test": {
+      "colqwen_prefetch100": {
+        "recall@1": 0.47,
+        "recall@3": 0.61,
+        "recall@5": 0.66,
+        "recall@10": 0.69,
+        "mrr@10": 0.5486,
+        "n": 100
+      },
+      "colqwen_exact": {
+        "recall@1": 0.53,
+        "recall@3": 0.76,
+        "recall@5": 0.81,
+        "recall@10": 0.86,
+        "mrr@10": 0.6526,
+        "n": 100
+      },
+      "bm25": {
+        "recall@1": 0.55,
+        "recall@3": 0.79,
+        "recall@5": 0.84,
+        "recall@10": 0.86,
+        "mrr@10": 0.6662,
+        "n": 100
+      },
+      "hybrid": {
+        "recall@1": 0.61,
+        "recall@3": 0.79,
+        "recall@5": 0.87,
+        "recall@10": 0.9,
+        "mrr@10": 0.7134,
+        "n": 100
+      },
+      "median_ms": {
+        "prefetch100": 1502.2,
+        "exact": 1469.6
+      }
+    },
+    "practice": {
+      "colqwen_prefetch100": {
+        "recall@1": 0.3171,
+        "recall@3": 0.4146,
+        "recall@5": 0.439,
+        "recall@10": 0.4878,
+        "mrr@10": 0.3697,
+        "n": 41
+      },
+      "colqwen_exact": {
+        "recall@1": 0.439,
+        "recall@3": 0.561,
+        "recall@5": 0.6341,
+        "recall@10": 0.7073,
+        "mrr@10": 0.5178,
+        "n": 41
+      },
+      "bm25": {
+        "recall@1": 0.439,
+        "recall@3": 0.5366,
+        "recall@5": 0.6098,
+        "recall@10": 0.7317,
+        "mrr@10": 0.5075,
+        "n": 41
+      },
+      "hybrid": {
+        "recall@1": 0.4634,
+        "recall@3": 0.6829,
+        "recall@5": 0.7805,
+        "recall@10": 0.8293,
+        "mrr@10": 0.5911,
+        "n": 41
+      },
+      "median_ms": {
+        "prefetch100": 1489.7,
+        "exact": 1480.0
+      }
+    }
+  },
+  "degenerate": {
+    "questions": [
+      {
+        "id": "infosys-chart-05",
+        "final_answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "attempts": [
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p11",
+              "infosys-fy2025-26-39cd1b97#p17",
+              "infosys-fy2025-26-39cd1b97#p27"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p119",
+              "infosys-fy2025-26-39cd1b97#p32",
+              "infosys-fy2025-26-39cd1b97#p19"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p11",
+              "infosys-fy2025-26-39cd1b97#p17",
+              "infosys-fy2025-26-39cd1b97#p27"
+            ],
+            "supported": false
+          }
+        ],
+        "degenerate_calls": 3
+      },
+      {
+        "id": "infosys-chart-08",
+        "final_answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "attempts": [
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p38",
+              "infosys-fy2025-26-39cd1b97#p69",
+              "infosys-fy2025-26-39cd1b97#p11"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p76",
+              "infosys-fy2025-26-39cd1b97#p17",
+              "infosys-fy2025-26-39cd1b97#p119"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p38",
+              "infosys-fy2025-26-39cd1b97#p69",
+              "infosys-fy2025-26-39cd1b97#p11"
+            ],
+            "supported": false
+          }
+        ],
+        "degenerate_calls": 3
+      },
+      {
+        "id": "infosys-text-01",
+        "final_answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "attempts": [
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p11",
+              "infosys-fy2025-26-39cd1b97#p31",
+              "infosys-fy2025-26-39cd1b97#p17"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p70",
+              "infosys-fy2025-26-39cd1b97#p27",
+              "infosys-fy2025-26-39cd1b97#p119"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p11",
+              "infosys-fy2025-26-39cd1b97#p17",
+              "infosys-fy2025-26-39cd1b97#p31"
+            ],
+            "supported": false
+          }
+        ],
+        "degenerate_calls": 3
+      },
+      {
+        "id": "itc-text-01",
+        "final_answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+        "attempts": [
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p119",
+              "itc-fy2025-26-f59b1e16#p213",
+              "itc-fy2025-26-f59b1e16#p108"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "NOT FOUND",
+            "pages": [
+              "itc-fy2025-26-f59b1e16#p102",
+              "itc-fy2025-26-f59b1e16#p32"
+            ],
+            "supported": false
+          },
+          {
+            "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "pages": [
+              "infosys-fy2025-26-39cd1b97#p119",
+              "itc-fy2025-26-f59b1e16#p213",
+              "itc-fy2025-26-f59b1e16#p108"
+            ],
+            "supported": false
+          }
+        ],
+        "degenerate_calls": 2
+      }
+    ],
+    "reruns": [
+      {
+        "id": "infosys-chart-05",
+        "pages": [
+          "0011.png",
+          "0017.png",
+          "0027.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.3
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3905,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.4
+        }
+      },
+      {
+        "id": "infosys-chart-05",
+        "pages": [
+          "0119.png",
+          "0032.png",
+          "0019.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.3
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3914,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.3
+        }
+      },
+      {
+        "id": "infosys-chart-08",
+        "pages": [
+          "0038.png",
+          "0069.png",
+          "0011.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.6
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3932,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.4
+        }
+      },
+      {
+        "id": "infosys-chart-08",
+        "pages": [
+          "0076.png",
+          "0017.png",
+          "0119.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.6
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3933,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.4
+        }
+      },
+      {
+        "id": "infosys-text-01",
+        "pages": [
+          "0011.png",
+          "0031.png",
+          "0017.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.3
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3912,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.3
+        }
+      },
+      {
+        "id": "infosys-text-01",
+        "pages": [
+          "0070.png",
+          "0027.png",
+          "0119.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.6
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3929,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4440.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.4
+        }
+      },
+      {
+        "id": "itc-text-01",
+        "pages": [
+          "0119.png",
+          "0213.png",
+          "0108.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.4
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3973,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4436.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.7
+        }
+      },
+      {
+        "id": "itc-text-01",
+        "pages": [
+          "0119.png",
+          "0213.png",
+          "0108.png"
+        ],
+        "fp16_again": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 16.4
+        },
+        "fp16_forward": {
+          "prompt_tokens": 3973,
+          "first_nonfinite_layer": 0,
+          "n_layers": 36,
+          "max_abs_hidden": 4436.0,
+          "last_logits_finite": false,
+          "top_token": "!"
+        },
+        "fp16_no_repeat_kv": {
+          "answer": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+          "degenerate": true,
+          "seconds": 24.7
+        }
+      }
+    ]
+  },
+  "memory": [
+    {
+      "prompt_tokens": 3803,
+      "seconds": 5.4,
+      "answer": "The total revenue reported on these pages is \u20b93,71,085 Crore (US$ 39.1 Billion).",
+      "peak_gb": 7.72,
+      "gpu_total_gb": 14.56,
+      "spreads_doubled": false,
+      "pages": [
+        "reliance-industries-fy2025-26-5f3400e7#p41",
+        "reliance-industries-fy2025-26-5f3400e7#p42",
+        "reliance-industries-fy2025-26-5f3400e7#p43"
+      ]
+    },
+    {
+      "prompt_tokens": 3677,
+      "seconds": 5.3,
+      "answer": "The total revenue reported on these pages is \u20b93,71,085 Crore (US$ 39.1 Billion).",
+      "peak_gb": 7.7,
+      "gpu_total_gb": 14.56,
+      "spreads_doubled": true,
+      "pages": [
+        "reliance-industries-fy2025-26-5f3400e7#p41",
+        "reliance-industries-fy2025-26-5f3400e7#p42",
+        "reliance-industries-fy2025-26-5f3400e7#p43"
+      ]
+    }
+  ],
+  "bf16": [
+    {
+      "id": "infosys-chart-05",
+      "bf16": {
+        "answer": "56.5%",
+        "degenerate": false,
+        "seconds": 23.5
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3905,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "5"
+      }
+    },
+    {
+      "id": "infosys-chart-05",
+      "bf16": {
+        "answer": "NOT FOUND",
+        "degenerate": false,
+        "seconds": 23.1
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3914,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "NOT"
+      }
+    },
+    {
+      "id": "infosys-chart-08",
+      "bf16": {
+        "answer": "According to the consolidated section of the report, Infosys spent \u20b91,940 crore ",
+        "degenerate": false,
+        "seconds": 26.3
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3932,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "According"
+      }
+    },
+    {
+      "id": "infosys-chart-08",
+      "bf16": {
+        "answer": "NOT FOUND",
+        "degenerate": false,
+        "seconds": 23.1
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3933,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "NOT"
+      }
+    },
+    {
+      "id": "infosys-text-01",
+      "bf16": {
+        "answer": "40 mn sq. ft.",
+        "degenerate": false,
+        "seconds": 23.4
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3912,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "4"
+      }
+    },
+    {
+      "id": "infosys-text-01",
+      "bf16": {
+        "answer": "The information provided does not specify the increase in physical infrastructur",
+        "degenerate": false,
+        "seconds": 26.0
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3929,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "The"
+      }
+    },
+    {
+      "id": "itc-text-01",
+      "bf16": {
+        "answer": "ITC's ordinary shares were voluntarily delisted from Euronext London and Paris i",
+        "degenerate": false,
+        "seconds": 25.6
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3973,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "IT"
+      }
+    },
+    {
+      "id": "itc-text-01",
+      "bf16": {
+        "answer": "ITC's ordinary shares were voluntarily delisted from Euronext London and Paris i",
+        "degenerate": false,
+        "seconds": 25.5
+      },
+      "bf16_forward": {
+        "prompt_tokens": 3973,
+        "first_nonfinite_layer": null,
+        "n_layers": 36,
+        "max_abs_hidden": 4448.0,
+        "last_logits_finite": true,
+        "top_token": "IT"
+      }
+    }
+  ]
+}

@@ -72,7 +72,7 @@ The defaults (`MMRAG_EMBEDDER=hashing`, `MMRAG_GENERATOR=extractive`) are test d
 
 ### GPU (free Colab / Kaggle T4)
 
-Click **Open in Colab** above, choose Runtime > Change runtime type > T4 GPU, and run the cells top to bottom. The notebook clones this repo itself. For the annual-report steps alone (index, accuracy, latency), use [gpu_reports.ipynb](https://colab.research.google.com/github/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports.ipynb): it saves its progress to Google Drive and continues after a disconnect. On Kaggle, use [gpu_reports_kaggle.ipynb](https://kaggle.com/kernels/welcome?src=https://github.com/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports_kaggle.ipynb) with **GPU T4 x2** (current PyTorch no longer runs on Kaggle's P100). [gpu_check_kaggle.ipynb](notebooks/gpu_check_kaggle.ipynb) is a shorter diagnostic that reuses a finished run's saved embeddings: first-search ranks, the questions that produced degenerate answers, memory on two-page spreads, and the practice questions (`eval/gpu_check.py`). Or by hand:
+Click **Open in Colab** above, choose Runtime > Change runtime type > T4 GPU, and run the cells top to bottom. The notebook clones this repo itself. For the annual-report steps alone (index, accuracy, latency), use [gpu_reports.ipynb](https://colab.research.google.com/github/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports.ipynb): it saves its progress to Google Drive and continues after a disconnect. On Kaggle, use [gpu_reports_kaggle.ipynb](https://kaggle.com/kernels/welcome?src=https://github.com/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports_kaggle.ipynb) with **GPU T4 x2** (current PyTorch no longer runs on Kaggle's P100). [gpu_check_kaggle.ipynb](notebooks/gpu_check_kaggle.ipynb) is a shorter diagnostic that reuses a finished run's saved embeddings: first-search ranks, the questions that produced degenerate answers, memory on two-page spreads, and the practice questions (`eval/gpu_check.py`). [final_run_kaggle.ipynb](notebooks/final_run_kaggle.ipynb) is the run whose settings were fixed in advance in [docs/FINAL_RUN.md](docs/FINAL_RUN.md). Or by hand:
 
 ```bash
 pip install -e ".[gpu,api]"
@@ -103,8 +103,11 @@ All settings are environment variables with the `MMRAG_` prefix (see `src/mmrag/
 | `QDRANT_URL` / `QDRANT_PATH` | `data/qdrant` | Qdrant server URL, or a folder for embedded on-disk Qdrant (`:memory:` for a throwaway store) |
 | `EMBEDDINGS_DIR` | off | folder that keeps each report's page embeddings, so indexing it again skips the GPU work |
 | `VLM_DEVICE` | same as `DEVICE` | put the answer model on another GPU, e.g. `cuda:1` |
+| `VLM_DTYPE` | bfloat16 on GPU | precision of the answer model; float16 overflows on some pages (output of repeated "!") |
+| `VLM_SCALE_SPREADS` | true | pages larger than A4 (two-page spreads) get up to twice the image tokens |
+| `SEARCH` | hybrid | what the API answers with: `hybrid` (ColQwen2 + BM25) or `image` (ColQwen2 only) |
 | `TOP_K` / `CONTEXT_PAGES` | 5 / 3 | pages retrieved / pages shown to the VLM |
-| `PREFETCH_K` | 100 | candidates from the mean-pooled first stage (0 = exact MaxSim over every page) |
+| `PREFETCH_K` | 0 | 0 = exact MaxSim over every page; N = shortlist N pages by the mean vector first (on the annual reports the shortlist lost the answer page often: top-5 0.66 vs 0.81 exact, same speed) |
 | `CONFIDENCE_THRESHOLD` | 0.45 | normalised MaxSim below which the agent rewrites the query |
 | `MAX_RETRIES` | 2 | rewrites per question |
 

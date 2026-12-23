@@ -60,10 +60,11 @@ class Settings:
     # retrieval + agent
     top_k: int = 5  # pages returned by retrieval
     context_pages: int = 3  # pages shown to the generator
-    prefetch_k: int = 100  # candidates from the mean-pooled first stage; 0 disables
+    prefetch_k: int = 0  # 0: exact MaxSim over every page; N: shortlist N pages by the mean vector first
     confidence_threshold: float = 0.45  # normalised MaxSim below this -> rewrite query
     max_retries: int = 2  # query rewrites allowed per question
     verify_answers: bool = True  # self-check that the answer is supported by the pages
+    search: str = "hybrid"  # what the API answers with: hybrid (ColQwen2 + BM25) or image (ColQwen2 only)
     answer_policy: str = "best"  # best: a checked answer, else the first real one | last: the last attempt (run 1)
 
     extra: dict = field(default_factory=dict)

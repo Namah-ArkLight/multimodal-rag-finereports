@@ -1,0 +1,174 @@
+{
+  "run_at_utc": "20261223T105853Z",
+  "questions": "data/qa/annual_reports_dev.jsonl",
+  "setup": {
+    "qdrant_url": "",
+    "qdrant_path": "data/qdrant",
+    "collection": "finreports",
+    "render_dpi": "144",
+    "ocr_if_no_text": "True",
+    "text_mode": "rows",
+    "embedder": "colqwen2",
+    "colqwen_model": "vidore/colqwen2-v1.0",
+    "generator": "qwen_vl",
+    "vlm_model": "Qwen/Qwen2.5-VL-3B-Instruct",
+    "openai_base_url": "",
+    "openai_model": "",
+    "device": "auto",
+    "vlm_dtype": "",
+    "vlm_scale_spreads": "True",
+    "vlm_device": "cuda:1",
+    "dtype": "auto",
+    "max_new_tokens": "256",
+    "top_k": "5",
+    "context_pages": "3",
+    "prefetch_k": "0",
+    "confidence_threshold": "0.45",
+    "max_retries": "2",
+    "verify_answers": "True",
+    "answer_policy": "best",
+    "pages_indexed": "2250",
+    "answer_version": "3",
+    "systems": "multimodal,hybrid,text_only"
+  },
+  "summary": {
+    "multimodal": {
+      "all": {
+        "n": 41,
+        "accuracy": 0.5366,
+        "page_hit_rate": 0.6098,
+        "errors": 0,
+        "search_recall@1": 0.439,
+        "search_recall@3": 0.561,
+        "search_recall@5": 0.6341,
+        "search_recall@10": 0.7073,
+        "search_mrr@10": 0.5178
+      },
+      "chart": {
+        "n": 9,
+        "accuracy": 0.4444,
+        "page_hit_rate": 0.5556,
+        "errors": 0,
+        "search_recall@1": 0.4444,
+        "search_recall@3": 0.5556,
+        "search_recall@5": 0.5556,
+        "search_recall@10": 0.5556,
+        "search_mrr@10": 0.5
+      },
+      "table": {
+        "n": 27,
+        "accuracy": 0.5926,
+        "page_hit_rate": 0.6667,
+        "errors": 0,
+        "search_recall@1": 0.4444,
+        "search_recall@3": 0.5926,
+        "search_recall@5": 0.7037,
+        "search_recall@10": 0.8148,
+        "search_mrr@10": 0.5456
+      },
+      "text": {
+        "n": 5,
+        "accuracy": 0.4,
+        "page_hit_rate": 0.4,
+        "errors": 0,
+        "search_recall@1": 0.4,
+        "search_recall@3": 0.4,
+        "search_recall@5": 0.4,
+        "search_recall@10": 0.4,
+        "search_mrr@10": 0.4
+      }
+    },
+    "hybrid": {
+      "all": {
+        "n": 41,
+        "accuracy": 0.5366,
+        "page_hit_rate": 0.6829,
+        "errors": 0,
+        "search_recall@1": 0.4634,
+        "search_recall@3": 0.6829,
+        "search_recall@5": 0.7805,
+        "search_recall@10": 0.8293,
+        "search_mrr@10": 0.5911
+      },
+      "chart": {
+        "n": 9,
+        "accuracy": 0.4444,
+        "page_hit_rate": 0.6667,
+        "errors": 0,
+        "search_recall@1": 0.3333,
+        "search_recall@3": 0.6667,
+        "search_recall@5": 0.6667,
+        "search_recall@10": 0.6667,
+        "search_mrr@10": 0.5
+      },
+      "table": {
+        "n": 27,
+        "accuracy": 0.5185,
+        "page_hit_rate": 0.6667,
+        "errors": 0,
+        "search_recall@1": 0.4815,
+        "search_recall@3": 0.7037,
+        "search_recall@5": 0.8148,
+        "search_recall@10": 0.8889,
+        "search_mrr@10": 0.6124
+      },
+      "text": {
+        "n": 5,
+        "accuracy": 0.8,
+        "page_hit_rate": 0.8,
+        "errors": 0,
+        "search_recall@1": 0.6,
+        "search_recall@3": 0.6,
+        "search_recall@5": 0.8,
+        "search_recall@10": 0.8,
+        "search_mrr@10": 0.64
+      }
+    },
+    "text_only": {
+      "all": {
+        "n": 41,
+        "accuracy": 0.3171,
+        "page_hit_rate": 0.5366,
+        "errors": 0,
+        "search_recall@1": 0.439,
+        "search_recall@3": 0.5366,
+        "search_recall@5": 0.6098,
+        "search_recall@10": 0.7317,
+        "search_mrr@10": 0.5075
+      },
+      "chart": {
+        "n": 9,
+        "accuracy": 0.1111,
+        "page_hit_rate": 0.5556,
+        "errors": 0,
+        "search_recall@1": 0.4444,
+        "search_recall@3": 0.5556,
+        "search_recall@5": 0.5556,
+        "search_recall@10": 0.6667,
+        "search_mrr@10": 0.5185
+      },
+      "table": {
+        "n": 27,
+        "accuracy": 0.2963,
+        "page_hit_rate": 0.5185,
+        "errors": 0,
+        "search_recall@1": 0.4074,
+        "search_recall@3": 0.5185,
+        "search_recall@5": 0.6296,
+        "search_recall@10": 0.7407,
+        "search_mrr@10": 0.4825
+      },
+      "text": {
+        "n": 5,
+        "accuracy": 0.8,
+        "page_hit_rate": 0.6,
+        "errors": 0,
+        "search_recall@1": 0.6,
+        "search_recall@3": 0.6,
+        "search_recall@5": 0.6,
+        "search_recall@10": 0.8,
+        "search_mrr@10": 0.6222
+      }
+    }
+  }
+}
