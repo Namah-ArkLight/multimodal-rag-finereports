@@ -10,6 +10,7 @@ uses the API to measure p50/p95 end-to-end latency.
 
 from __future__ import annotations
 
+import logging
 import re
 import shutil
 import tempfile
@@ -20,12 +21,13 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .config import Settings
 from .pipeline import MultimodalRAG
 
+log = logging.getLogger("mmrag.api")
 app = FastAPI(title="Multimodal RAG over financial reports", version="0.1.0")
 _lock = threading.Lock()  # models are not re-entrant; serialise GPU work
 
@@ -62,15 +64,23 @@ def health() -> dict:
 
 
 @app.post("/query")
-def query(body: QueryIn) -> dict:
+def query(body: QueryIn):
     rag = get_rag()
     with _lock:
-        if body.text_baseline:
-            ans = rag.ask_text_baseline(body.question)
-        elif rag.settings.search == "hybrid":
-            ans = rag.ask_hybrid(body.question)
-        else:
-            ans = rag.ask(body.question)
+        try:
+            if body.text_baseline:
+                ans = rag.ask_text_baseline(body.question)
+            elif rag.settings.search == "hybrid":
+                ans = rag.ask_hybrid(body.question)
+            else:
+                ans = rag.ask(body.question)
+        except Exception as e:  # say what failed instead of a bare 500
+            log.exception("query failed: %s", body.question)
+            if type(e).__name__ == "OutOfMemoryError":
+                import torch
+
+                torch.cuda.empty_cache()
+            return JSONResponse(status_code=500, content={"error": f"{type(e).__name__}: {str(e)[:500]}"})
     return asdict(ans)
 
 

@@ -83,10 +83,11 @@ class QwenVLGenerator(ChatGenerator):
         model_name: str = "Qwen/Qwen2.5-VL-3B-Instruct",
         device: str = "auto",
         dtype: str = "auto",
+        vision_dtype: str = "auto",
         max_new_tokens: int = 256,
         min_pixels: int = 256 * 28 * 28,
         max_pixels: int = 1280 * 28 * 28,
-        scale_spreads: bool = True,
+        scale_spreads: bool = False,
         repeat_kv: bool = True,
     ):
         import torch
@@ -95,16 +96,22 @@ class QwenVLGenerator(ChatGenerator):
         from ..embedders.colqwen import pick_device, pick_dtype
 
         self.device = pick_device(device)
-        if dtype == "auto" and self.device.startswith("cuda"):
-            # float16 overflows in the vision encoder on some pages (non-finite values from the
-            # first layer, decoded as "!!!!"; see results/gpu_check_20261223). bfloat16 has
-            # float32's range. A T4 emulates it: about 40% slower per answer, same memory.
-            dtype = "bfloat16"
+        # auto: bfloat16 on Ampere or newer, float16 on a T4. Not bfloat16 on a T4: it has no
+        # memory-efficient attention kernel there and is emulated, so the void final run of
+        # 23 Dec 2026 ran out of memory on 28-30 of 100 questions and took ~54 s per answer.
         dtype = pick_dtype(self.device, dtype)
-        log.info("loading %s on %s (%s)", model_name, self.device, dtype)
         self.model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
             model_name, dtype=dtype, device_map=self.device, attn_implementation="sdpa"
         ).eval()
+        # The image encoder overflows in float16 on some pages (non-finite image features,
+        # decoded as "!!!!"; results/gpu_check_20261223), so with a float16 language model it
+        # runs in float32. Its features are cast back to the language model's dtype.
+        if vision_dtype == "auto":
+            vision_dtype = "float32" if dtype == torch.float16 else str(dtype).removeprefix("torch.")
+        visual = getattr(self.model, "visual", None) or self.model.model.visual
+        visual.to(getattr(torch, vision_dtype))
+        self.vision_dtype = vision_dtype
+        log.info("loaded %s on %s: language model %s, image encoder %s", model_name, self.device, dtype, vision_dtype)
         # The processor applies its own cap: set it to the largest budget (a spread's), since
         # fit_to_pixels has already sized each page to its own budget.
         cap = 2 * max_pixels if scale_spreads else max_pixels

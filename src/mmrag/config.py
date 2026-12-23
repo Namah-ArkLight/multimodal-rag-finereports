@@ -52,7 +52,10 @@ class Settings:
     openai_model: str = ""
     device: str = "auto"  # auto | cuda | cpu | mps
     vlm_dtype: str = ""  # dtype for the answer model only; empty -> same as dtype
-    vlm_scale_spreads: bool = True  # a page twice the area of A4 (a two-page spread) gets twice the image tokens
+    vlm_vision_dtype: str = "auto"  # its image encoder; auto: float32 when the model runs in float16
+    # A page twice the area of A4 (a two-page spread) gets twice the image tokens. Off: on a T4 the answer model
+    # runs in bfloat16, which only has the math attention kernel there, and doubled spreads ran out of memory.
+    vlm_scale_spreads: bool = False
     vlm_device: str = ""  # GPU for the answer model, e.g. cuda:1 on a 2-GPU machine; empty -> same as device
     dtype: str = "auto"  # auto | bfloat16 | float16 | float32
     max_new_tokens: int = 256

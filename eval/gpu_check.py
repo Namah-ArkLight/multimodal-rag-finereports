@@ -1,5 +1,7 @@
 """Short GPU diagnostic to run before the next full run on the annual reports.
 
+Parts (``--parts``, default search,degenerate,memory; bf16 on request):
+
 1. search: where the answer page ranks in the first search (the question as asked, no rewrite)
    for every question in the test and practice sets, with ColQwen2 as in run 1 (mean-vector
    prefetch of 100 pages), ColQwen2 exact MaxSim over every page, BM25 on the page text, and the
@@ -189,10 +191,10 @@ def degenerate_part(rag, questions: list[dict]) -> tuple[dict, list]:
     reruns = []
     for qid, call in calls:
         r = {"id": qid, "pages": [Path(p["path"]).name for p in call[1] if p["type"] == "image"]}
-        r["fp16_again"] = _try(lambda: _answer(gen, call))
-        r["fp16_forward"] = _try(lambda: _forward_check(gen, call))
+        r["again"] = _try(lambda: _answer(gen, call))
+        r["forward"] = _try(lambda: _forward_check(gen, call))
         restore_gqa()
-        r["fp16_no_repeat_kv"] = _try(lambda: _answer(gen, call))
+        r["no_repeat_kv"] = _try(lambda: _answer(gen, call))
         _repeat_kv_on_old_gpus(torch, gen.device)
         reruns.append(r)
     summary = {"questions": asked, "reruns": reruns}
@@ -294,8 +296,8 @@ def to_markdown(report: dict) -> str:
         lines.append("")
         bf16 = {r["id"]: r for r in report.get("bf16") or [] if isinstance(r, dict)}
         for i, r in enumerate(deg["reruns"]):
-            lines.append(f"* {r['id']} call {i + 1}: fp16 again {r['fp16_again']}; no repeat-kv {r['fp16_no_repeat_kv']}; "
-                         f"forward {r['fp16_forward']}; bf16 {bf16.get(r['id'], {}).get('bf16')}")
+            lines.append(f"* {r['id']} call {i + 1}: again {r['again']}; no repeat-kv {r['no_repeat_kv']}; "
+                         f"forward {r['forward']}; bf16 {bf16.get(r['id'], {}).get('bf16')}")
         lines.append("")
     mem = report.get("memory")
     if isinstance(mem, list):
@@ -308,7 +310,7 @@ def to_markdown(report: dict) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="results/gpu_check")
-    ap.add_argument("--parts", default="search,degenerate,memory,bf16")
+    ap.add_argument("--parts", default="search,degenerate,memory")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parts = set(args.parts.split(","))
@@ -323,6 +325,10 @@ def main(argv=None):
         sets["practice"] = load_questions(DEV_QA)
     report = {"run_at_utc": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), "environment": environment(),
               "pages_indexed": rag.store.count()}
+    if parts & {"degenerate", "memory", "bf16"}:
+        gen = rag.generator
+        report["environment"]["answer_model"] = {"dtype": str(getattr(gen, "dtype", "")),
+                                                 "image_encoder": getattr(gen, "vision_dtype", "")}
 
     def save():
         (out / "gpu_check.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
@@ -359,7 +365,7 @@ def main(argv=None):
     if res is not None:
         report["memory"] = res
         save()
-    if calls:
+    if calls and "bf16" in parts:
         res = part("bf16", lambda: bf16_part(rag, calls))
         if res is not None:
             report["bf16"] = res

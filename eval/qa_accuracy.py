@@ -152,9 +152,13 @@ def _system_fns(rag, system: str):
     return getattr(rag, ask), getattr(rag, search)
 
 
+class StoppedOnError(RuntimeError):
+    pass
+
+
 def run(
     questions: list[dict], rag, progress: Path | None = None, setup: dict | None = None,
-    systems: tuple[str, ...] = ("multimodal", "text_only"),
+    systems: tuple[str, ...] = ("multimodal", "text_only"), stop_on_error: bool = False,
 ) -> list[dict]:
     records = []
     done = load_progress(progress, setup or {}) if progress else {}
@@ -181,6 +185,8 @@ def run(
             rec[f"{system}_latency_ms"] = ans.timings_ms.get("total")
             rec[f"{system}_error"] = err
             rec[f"{system}_attempts"] = json.dumps(getattr(ans, "attempts", []), ensure_ascii=False)
+            if err and stop_on_error:  # not saved, so a later run asks this question again
+                raise StoppedOnError(f"{err} on {q['id']} ({system}): stopped, this run is not valid")
         rec["manual_check"] = ""
         records.append(rec)
         if progress:
@@ -195,6 +201,7 @@ def main(argv=None):
     ap.add_argument("questions")
     ap.add_argument("--out", default="results")
     ap.add_argument("--systems", default="multimodal,text_only", help=f"comma-separated, from {','.join(SYSTEMS)}")
+    ap.add_argument("--stop-on-error", action="store_true", help="stop at the first out-of-memory error")
     args = ap.parse_args(argv)
     systems = tuple(s.strip() for s in args.systems.split(",") if s.strip())
     unknown = set(systems) - set(SYSTEMS)
@@ -215,8 +222,14 @@ def main(argv=None):
     setup["pages_indexed"] = str(rag.store.count())
     setup["answer_version"] = str(ANSWER_VERSION)
     setup["systems"] = ",".join(systems)
-    records = run(load_questions(args.questions), rag, progress, setup, systems)
+    try:
+        records = run(load_questions(args.questions), rag, progress, setup, systems, args.stop_on_error)
+    except StoppedOnError as e:
+        print(f"\nNOT VALID: {e}")
+        raise SystemExit(3)
     summary = summarize(records)
+    errors = sum(v["all"]["errors"] for v in summary.values())
+    summary["valid"] = errors == 0  # an out-of-memory error scores an answer wrong without asking it
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     (out / f"qa_{name}_{stamp}.json").write_text(
@@ -228,6 +241,8 @@ def main(argv=None):
         w.writerows(records)
     progress.unlink(missing_ok=True)
     print(json.dumps(summary, indent=2))
+    if errors:
+        print(f"\nNOT VALID: {errors} answer(s) failed with out-of-memory errors and were scored wrong.")
 
 
 if __name__ == "__main__":

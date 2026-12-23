@@ -16,4 +16,7 @@ Every number quoted in the README or a CV must come from a file in this folder.
   first-search ranks on the test and practice questions, the float16 "!!!" calls, memory on spreads, and the
   practice questions answered in float16 by all three systems. The settings it led to are in `docs/FINAL_RUN.md`.
   Its practice accuracy predates two scorer and gold-page fixes (see that file); it is not a final number.
+* `final_void_20261223/`: the first final run (`notebooks/final_run_kaggle.ipynb`, 2 x T4). **Void**: 28-30 of the
+  100 answers of each image system failed with out-of-memory errors and were scored wrong, and the speed step
+  stopped. Kept for the record only; `docs/FINAL_RUN.md`, Amendment 1, says why and what changed.
 * `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.

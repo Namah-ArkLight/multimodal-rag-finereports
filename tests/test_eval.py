@@ -1,3 +1,4 @@
+import json
 """Offline tests of the evaluation harness (the real ViDoRe run needs a GPU)."""
 
 import pytest
@@ -209,3 +210,54 @@ def test_search_rank_is_scored_apart_from_the_cited_pages(tmp_path):
     assert s["multimodal"]["all"]["search_recall@1"] == 0.0 and s["multimodal"]["all"]["search_recall@3"] == 1.0
     assert s["multimodal"]["all"]["search_mrr@10"] == 0.5 and s["text_only"]["all"]["search_recall@10"] == 0.0
     assert set(s) == {"multimodal", "hybrid", "text_only"}
+
+
+def test_latency_records_a_failed_request_instead_of_stopping():
+    import httpx
+
+    from eval.latency import measure
+
+    def handler(request):
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        q = json.loads(request.content)["question"]
+        if q == "big":
+            return httpx.Response(500, json={"error": "OutOfMemoryError: CUDA out of memory"})
+        return httpx.Response(200, json={"answer": "42"}, headers={"X-Process-Time-Ms": "5.0"})
+
+    with httpx.Client(base_url="http://t", transport=httpx.MockTransport(handler)) as c:
+        res = measure(c, ["a", "big", "b"], warmup=1)
+    assert res["valid"] is False and res["client"]["n"] == 2
+    assert res["failed"] == [{"question": "big", "status": 500, "error": "OutOfMemoryError: CUDA out of memory"}]
+
+
+def test_stop_on_error_does_not_save_the_failed_question(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    from eval.qa_accuracy import StoppedOnError, load_progress, run
+
+    class OutOfMemoryError(RuntimeError):
+        pass
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(empty_cache=lambda: None)))
+
+    class FakeRAG:
+        def ask(self, question):
+            if question == "big":
+                raise OutOfMemoryError("CUDA out of memory")
+            return SimpleNamespace(answer="42", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
+
+        ask_text_baseline = ask
+
+        def retrieve(self, question, top_k=5):
+            return []
+
+        retrieve_text = retrieve
+
+    qs = [{"id": "a", "type": "table", "question": "small", "answer": "42"},
+          {"id": "b", "type": "table", "question": "big", "answer": "42"}]
+    progress = tmp_path / "p.jsonl"
+    with pytest.raises(StoppedOnError):
+        run(qs, FakeRAG(), progress, {}, stop_on_error=True)
+    assert set(load_progress(progress, {})) == {"a"}
