@@ -1,0 +1,24 @@
+{
+  "client": {
+    "n": 100,
+    "mean_ms": 20527.9,
+    "p50_ms": 12302.2,
+    "p95_ms": 54866.0,
+    "p99_ms": 70870.8,
+    "max_ms": 73207.0
+  },
+  "server": {
+    "n": 100,
+    "mean_ms": 20526.2,
+    "p50_ms": 12300.5,
+    "p95_ms": 54864.1,
+    "p99_ms": 70869.1,
+    "max_ms": 73205.1
+  },
+  "service": {
+    "status": "ok",
+    "embedder": "colqwen2",
+    "generator": "qwen_vl",
+    "pages_indexed": 2250
+  }
+}

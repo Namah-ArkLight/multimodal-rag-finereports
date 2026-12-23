@@ -1,0 +1,59 @@
+{
+  "run_at_utc": "20261222T200432Z",
+  "embedder": "colqwen2",
+  "generator": "qwen_vl",
+  "summary": {
+    "multimodal": {
+      "all": {
+        "n": 100,
+        "accuracy": 0.47,
+        "page_hit_rate": 0.51,
+        "errors": 0
+      },
+      "chart": {
+        "n": 33,
+        "accuracy": 0.3333,
+        "page_hit_rate": 0.4545,
+        "errors": 0
+      },
+      "table": {
+        "n": 34,
+        "accuracy": 0.5,
+        "page_hit_rate": 0.5294,
+        "errors": 0
+      },
+      "text": {
+        "n": 33,
+        "accuracy": 0.5758,
+        "page_hit_rate": 0.5455,
+        "errors": 0
+      }
+    },
+    "text_only": {
+      "all": {
+        "n": 100,
+        "accuracy": 0.56,
+        "page_hit_rate": 0.79,
+        "errors": 0
+      },
+      "chart": {
+        "n": 33,
+        "accuracy": 0.303,
+        "page_hit_rate": 0.6667,
+        "errors": 0
+      },
+      "table": {
+        "n": 34,
+        "accuracy": 0.5,
+        "page_hit_rate": 0.7647,
+        "errors": 0
+      },
+      "text": {
+        "n": 33,
+        "accuracy": 0.8788,
+        "page_hit_rate": 0.9394,
+        "errors": 0
+      }
+    }
+  }
+}

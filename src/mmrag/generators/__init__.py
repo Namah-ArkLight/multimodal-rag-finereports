@@ -9,7 +9,11 @@ def build_generator(settings) -> Generator:
         from .qwen_vl import QwenVLGenerator
 
         return QwenVLGenerator(
-            settings.vlm_model, device=settings.vlm_device or settings.device, dtype=settings.dtype, max_new_tokens=settings.max_new_tokens
+            settings.vlm_model,
+            device=settings.vlm_device or settings.device,
+            dtype=settings.vlm_dtype or settings.dtype,
+            max_new_tokens=settings.max_new_tokens,
+            scale_spreads=settings.vlm_scale_spreads,
         )
     if settings.generator == "openai":
         from .openai_compat import OpenAICompatGenerator

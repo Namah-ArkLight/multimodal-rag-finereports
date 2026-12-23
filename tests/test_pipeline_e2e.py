@@ -118,3 +118,52 @@ def test_page_images_are_capped_at_1280_visual_tokens():
         assert abs(w / h - size[0] / size[1]) / (size[0] / size[1]) < 0.15
     small = Image.new("RGB", (560, 784))
     assert fit_to_pixels(small, cap) is small  # already fits: left alone
+
+
+def test_spreads_get_twice_the_image_budget():
+    from PIL import Image
+
+    from mmrag.generators.qwen_vl import fit_to_pixels, is_degenerate, page_budget
+
+    cap = 1280 * 28 * 28
+    a4, spread, letter_landscape = Image.new("RGB", (1190, 1684)), Image.new("RGB", (2382, 1684)), Image.new("RGB", (1584, 1224))
+    assert page_budget(a4, cap) == cap and page_budget(letter_landscape, cap) == cap
+    assert page_budget(spread, cap) == 2 * cap and page_budget(spread, cap, scale_spreads=False) == cap
+    w, h = fit_to_pixels(spread, page_budget(spread, cap)).size
+    assert 2400 < (w // 28) * (h // 28) <= 2560
+    assert is_degenerate("!!!!!!!!!!!!!!!!!!!!!!") and not is_degenerate("NOT FOUND") and not is_degenerate("1,000,000")
+
+
+def test_hybrid_search_fuses_both_rankings(indexed, synthetic):
+    rag, _ = indexed
+    q = _questions(synthetic)[0]["question"]
+    image, text, fused = rag.retrieve(q, top_k=20), rag.retrieve_text(q, top_k=20), rag.retrieve_hybrid(q, top_k=5)
+    rrf = {}
+    for hits in (image, text):
+        for rank, h in enumerate(hits, 1):
+            rrf[h.page.key] = rrf.get(h.page.key, 0) + 1 / (60 + rank)
+    assert [h.page.key for h in fused] == sorted(rrf, key=rrf.get, reverse=True)[:5]
+    ans = rag.ask_hybrid(q)
+    assert ans.attempts and ans.citations
+
+
+def test_gpu_check_runs_on_the_stand_ins(indexed, synthetic):
+    from eval.gpu_check import degenerate_part, memory_part, search_part, to_markdown
+
+    rag, _ = indexed
+    qs = _questions(synthetic)
+    for i, q in enumerate(qs):
+        q.setdefault("id", f"q{i}")
+    summary, rows = search_part(rag, {"test": qs})
+    assert len(rows) == len(qs) and summary["test"]["colqwen_exact"]["n"] == len(qs)
+    q = qs[0]
+    exact = rag.store.search(rag.embedder.embed_queries([q["question"]])[0], top_k=10, prefetch_k=0)
+    from eval.qa_accuracy import search_rank
+
+    assert rows[0]["colqwen_exact_rank"] == search_rank(rag._enrich(exact), q)
+    deg, calls = degenerate_part(rag, qs)
+    assert "skipped" in deg and calls == []  # the extractive stand-in has no model to inspect
+    mem = memory_part(rag)
+    assert len(mem) == 2 and all("error" in r for r in mem)
+    md = to_markdown({"run_at_utc": "x", "environment": {}, "search": summary, "degenerate": deg, "memory": mem})
+    assert "recall@5" in md and "Three largest pages" in md

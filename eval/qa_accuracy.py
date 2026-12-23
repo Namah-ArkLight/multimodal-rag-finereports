@@ -18,7 +18,11 @@ Scoring is automatic (``eval.metrics.answer_correct``: numbers within 1%,
 otherwise normalised substring). Every prediction is written to a CSV with an
 empty ``manual_check`` column: review it before quoting a number.
 
-Each answered question is saved to ``qa_progress.jsonl`` in ``--out`` straight
+``--systems`` picks the systems (``hybrid`` = fused text and image page search,
+page images to the VLM). For each, the first search with the question as asked
+is scored too (``search_recall@k``), apart from the pages the agent ends up citing.
+
+Each answered question is saved to ``qa_progress_<name>.jsonl`` in ``--out`` straight
 away. If the run stops, the same command continues from there; the file is
 removed once the final results are written.
 """
@@ -62,37 +66,49 @@ def page_hit(citations: list[dict], row: dict) -> bool | None:
     name = Path(str(row["doc"])).name
     slug = slugify(name[:-4] if name.lower().endswith(".pdf") else name)
     # doc_id = <slug>-<8-char content hash>
-    return any(c["doc_id"].rsplit("-", 1)[0] == slug and int(c["page"]) == int(row["page"]) for c in citations)
+    pages = {int(row["page"]), *(int(x) for x in row.get("alt_pages") or [])}
+    return any(c["doc_id"].rsplit("-", 1)[0] == slug and int(c["page"]) in pages for c in citations)
+
+
+SYSTEMS = ("multimodal", "hybrid", "text_only")
+SEARCH_DEPTH = 10
+
+
+def search_rank(hits, row: dict) -> int | None:
+    """1-based rank of the answer page in a search result, or None if absent."""
+    for i, h in enumerate(hits, 1):
+        if page_hit([h.citation()], row):
+            return i
+    return None
 
 
 def summarize(records: list[dict]) -> dict:
-    by: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
-    for r in records:
-        for system in ("multimodal", "text_only"):
-            for group in ("all", r["type"]):
-                by[system][group].append(r[f"{system}_correct"])
-                by[system][f"{group}__err"].append(bool(r.get(f"{system}_error")))
-                if r.get(f"{system}_page_hit") is not None:
-                    by[system][f"{group}__hit"].append(r[f"{system}_page_hit"])
+    systems = [s for s in SYSTEMS if records and f"{s}_correct" in records[0]]
     out = {}
-    for system, groups in by.items():
+    for system in systems:
         out[system] = {}
-        for g, vals in groups.items():
-            if g.endswith(("__hit", "__err")):
-                continue
-            hits = groups.get(f"{g}__hit", [])
-            out[system][g] = {
-                "n": len(vals),
-                "accuracy": round(sum(vals) / len(vals), 4) if vals else None,
+        for g in ["all"] + sorted({r["type"] for r in records}):
+            rows = [r for r in records if g == "all" or r["type"] == g]
+            hits = [r[f"{system}_page_hit"] for r in rows if r.get(f"{system}_page_hit") is not None]
+            ranks = [r.get(f"{system}_search_rank") for r in rows if r.get("doc")]
+            stats = {
+                "n": len(rows),
+                "accuracy": round(sum(r[f"{system}_correct"] for r in rows) / len(rows), 4) if rows else None,
                 "page_hit_rate": round(sum(hits) / len(hits), 4) if hits else None,
-                "errors": sum(groups.get(f"{g}__err", [])),
+                "errors": sum(bool(r.get(f"{system}_error")) for r in rows),
             }
+            if ranks:  # first search with the question as asked, before any rewrite
+                for k in (1, 3, 5, 10):
+                    stats[f"search_recall@{k}"] = round(sum(1 for x in ranks if x and x <= k) / len(ranks), 4)
+                stats["search_mrr@10"] = round(sum(1 / x for x in ranks if x) / len(ranks), 4)
+            out[system][g] = stats
     return out
 
 
 # Bump when a change alters the answers, so saved progress from older code is not reused.
 # 2: page images capped at 1280 visual tokens (they had been sent at full size).
-ANSWER_VERSION = 2
+# 3: the agent keeps its best answer; spreads get twice the image tokens; hybrid system added.
+ANSWER_VERSION = 3
 
 
 def _ask(fn, question: str):
@@ -127,43 +143,50 @@ def load_progress(path: Path, setup: dict) -> dict[str, dict]:
     return done
 
 
-def run(questions: list[dict], rag, progress: Path | None = None, setup: dict | None = None) -> list[dict]:
+def _system_fns(rag, system: str):
+    ask, search = {
+        "multimodal": ("ask", "retrieve"),
+        "hybrid": ("ask_hybrid", "retrieve_hybrid"),
+        "text_only": ("ask_text_baseline", "retrieve_text"),
+    }[system]
+    return getattr(rag, ask), getattr(rag, search)
+
+
+def run(
+    questions: list[dict], rag, progress: Path | None = None, setup: dict | None = None,
+    systems: tuple[str, ...] = ("multimodal", "text_only"),
+) -> list[dict]:
     records = []
     done = load_progress(progress, setup or {}) if progress else {}
     if done:
         logging.info("continuing: %d of %d questions already answered", len(done), len(questions))
+    empty = SimpleNamespace(answer="", citations=[], queries_tried=[], timings_ms={}, attempts=[])
     for q in questions:
         old = done.get(q["id"])
         if old and (old["question"], old["gold"]) == (q["question"], q["answer"]):
             records.append(old)
             continue
-        mm, mm_err = _ask(rag.ask, q["question"])
-        tx, tx_err = _ask(rag.ask_text_baseline, q["question"])
-        mm = mm or SimpleNamespace(answer="", citations=[], queries_tried=[], timings_ms={})
-        tx = tx or SimpleNamespace(answer="", citations=[], queries_tried=[], timings_ms={})
-        records.append(
-            {
-                "id": q["id"],
-                "type": q["type"],
-                "question": q["question"],
-                "gold": q["answer"],
-                "multimodal_answer": mm.answer,
-                "multimodal_correct": answer_correct(mm.answer, str(q["answer"])),
-                "multimodal_page_hit": page_hit(mm.citations, q),
-                "multimodal_rewrites": max(0, len(mm.queries_tried) - 1),
-                "multimodal_latency_ms": mm.timings_ms.get("total"),
-                "multimodal_error": mm_err,
-                "text_only_answer": tx.answer,
-                "text_only_correct": answer_correct(tx.answer, str(q["answer"])),
-                "text_only_page_hit": page_hit(tx.citations, q),
-                "text_only_error": tx_err,
-                "manual_check": "",
-            }
-        )
+        rec = {"id": q["id"], "type": q["type"], "doc": q.get("doc", ""), "page": q.get("page", ""),
+               "question": q["question"], "gold": q["answer"]}
+        for system in systems:
+            ask, search = _system_fns(rag, system)
+            ans, err = _ask(ask, q["question"])
+            ans = ans or empty
+            hits, _ = _ask(lambda question: search(question, top_k=SEARCH_DEPTH), q["question"])
+            rec[f"{system}_answer"] = ans.answer
+            rec[f"{system}_correct"] = answer_correct(ans.answer, str(q["answer"]))
+            rec[f"{system}_page_hit"] = page_hit(ans.citations, q)
+            rec[f"{system}_search_rank"] = search_rank(hits or [], q) if q.get("doc") else None
+            rec[f"{system}_rewrites"] = max(0, len(ans.queries_tried) - 1)
+            rec[f"{system}_latency_ms"] = ans.timings_ms.get("total")
+            rec[f"{system}_error"] = err
+            rec[f"{system}_attempts"] = json.dumps(getattr(ans, "attempts", []), ensure_ascii=False)
+        rec["manual_check"] = ""
+        records.append(rec)
         if progress:
             with progress.open("a", encoding="utf-8") as f:
-                f.write("\n" + json.dumps({"setup": setup or {}, "record": records[-1]}, ensure_ascii=False))
-        logging.info("%s mm=%s text=%s", q["id"], records[-1]["multimodal_correct"], records[-1]["text_only_correct"])
+                f.write("\n" + json.dumps({"setup": setup or {}, "record": rec}, ensure_ascii=False))
+        logging.info("%s %s", q["id"], " ".join(f"{s}={rec[f'{s}_correct']}" for s in systems))
     return records
 
 
@@ -171,7 +194,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("questions")
     ap.add_argument("--out", default="results")
+    ap.add_argument("--systems", default="multimodal,text_only", help=f"comma-separated, from {','.join(SYSTEMS)}")
     args = ap.parse_args(argv)
+    systems = tuple(s.strip() for s in args.systems.split(",") if s.strip())
+    unknown = set(systems) - set(SYSTEMS)
+    if unknown:
+        ap.error(f"unknown systems: {sorted(unknown)}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     from mmrag.pipeline import MultimodalRAG
@@ -180,20 +208,21 @@ def main(argv=None):
     rag = MultimodalRAG(settings)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    progress = out / "qa_progress.jsonl"
+    name = Path(args.questions).stem
+    progress = out / f"qa_progress_{name}.jsonl"
     # anything that changes the answers: a saved answer is reused only if all of it matches
     setup = {k: str(v) for k, v in vars(settings).items() if k not in ("data_dir", "embeddings_dir", "extra")}
     setup["pages_indexed"] = str(rag.store.count())
     setup["answer_version"] = str(ANSWER_VERSION)
-    records = run(load_questions(args.questions), rag, progress, setup)
+    setup["systems"] = ",".join(systems)
+    records = run(load_questions(args.questions), rag, progress, setup, systems)
     summary = summarize(records)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    (out / f"qa_{stamp}.json").write_text(
-        json.dumps({"run_at_utc": stamp, "embedder": settings.embedder, "generator": settings.generator,
-                    "summary": summary}, indent=2)
+    (out / f"qa_{name}_{stamp}.json").write_text(
+        json.dumps({"run_at_utc": stamp, "questions": args.questions, "setup": setup, "summary": summary}, indent=2)
     )
-    with (out / f"qa_{stamp}_predictions.csv").open("w", newline="", encoding="utf-8") as f:
+    with (out / f"qa_{name}_{stamp}_predictions.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(records[0].keys()))
         w.writeheader()
         w.writerows(records)

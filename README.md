@@ -25,6 +25,7 @@ Text-only RAG first turns a PDF into text: OCR, layout parsing, chunking. Tables
 | Generator | `src/mmrag/generators/` | Qwen2.5-VL (transformers, local GPU) or any OpenAI-compatible VLM endpoint (e.g. vLLM). Same prompts for both. |
 | Agent | `src/mmrag/graph.py` | LangGraph: query rewriting when the normalised MaxSim score is low, answer verification, candidate pooling across rounds, bounded retries. |
 | Text-only baseline | `src/mmrag/text_baseline.py` | BM25 over page text, same page granularity and the same generator in text mode. |
+| Hybrid search | `MultimodalRAG.retrieve_hybrid` | Reciprocal rank fusion (k = 60) of ColQwen2 and BM25; the VLM still reads page images. Scored as a third system. |
 | API / UI | `src/mmrag/api.py`, `app/streamlit_app.py` | FastAPI (`/ingest`, `/query`, `/pages`, `/health`, latency header) and a Streamlit front end that shows the cited page images. |
 | Evaluation | `eval/` | ViDoRe retrieval (nDCG@k, Recall@k, MRR), end-to-end QA accuracy by question type, API p50/p95 latency. |
 | GPU notebook | `notebooks/gpu_eval.ipynb` | Runs every GPU step on a free Colab/Kaggle T4 and writes results to `results/`. |
@@ -71,7 +72,7 @@ The defaults (`MMRAG_EMBEDDER=hashing`, `MMRAG_GENERATOR=extractive`) are test d
 
 ### GPU (free Colab / Kaggle T4)
 
-Click **Open in Colab** above, choose Runtime > Change runtime type > T4 GPU, and run the cells top to bottom. The notebook clones this repo itself. For the annual-report steps alone (index, accuracy, latency), use [gpu_reports.ipynb](https://colab.research.google.com/github/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports.ipynb): it saves its progress to Google Drive and continues after a disconnect. On Kaggle, use [gpu_reports_kaggle.ipynb](https://kaggle.com/kernels/welcome?src=https://github.com/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports_kaggle.ipynb) with **GPU T4 x2** (current PyTorch no longer runs on Kaggle's P100). Or by hand:
+Click **Open in Colab** above, choose Runtime > Change runtime type > T4 GPU, and run the cells top to bottom. The notebook clones this repo itself. For the annual-report steps alone (index, accuracy, latency), use [gpu_reports.ipynb](https://colab.research.google.com/github/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports.ipynb): it saves its progress to Google Drive and continues after a disconnect. On Kaggle, use [gpu_reports_kaggle.ipynb](https://kaggle.com/kernels/welcome?src=https://github.com/Namah-ArkLight/multimodal-rag-finereports/blob/main/notebooks/gpu_reports_kaggle.ipynb) with **GPU T4 x2** (current PyTorch no longer runs on Kaggle's P100). [gpu_check_kaggle.ipynb](notebooks/gpu_check_kaggle.ipynb) is a shorter diagnostic that reuses a finished run's saved embeddings: first-search ranks, the questions that produced degenerate answers, memory on two-page spreads, and the practice questions (`eval/gpu_check.py`). Or by hand:
 
 ```bash
 pip install -e ".[gpu,api]"
@@ -79,7 +80,7 @@ export MMRAG_EMBEDDER=colqwen2 MMRAG_GENERATOR=qwen_vl MMRAG_QDRANT_PATH=data/qd
 python -m mmrag.cli ingest data/reports/                       # index annual-report PDFs
 python -m mmrag.cli ask "What was revenue from operations in FY24?"
 python -m eval.vidore_retrieval --datasets vidore/tatdqa_test --methods colqwen2 bm25_ocr
-python -m eval.qa_accuracy data/qa/annual_reports_qa.jsonl
+python -m eval.qa_accuracy data/qa/annual_reports_qa.jsonl --systems multimodal,hybrid,text_only
 ```
 
 ColQwen2 (~4.4 GB) and Qwen2.5-VL-3B (~7.5 GB) fit together on a 16 GB T4. For a bigger generator, serve `Qwen/Qwen2.5-VL-7B-Instruct` with vLLM and set `MMRAG_GENERATOR=openai MMRAG_OPENAI_BASE_URL=http://host:8000/v1`.

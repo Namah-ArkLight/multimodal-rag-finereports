@@ -51,6 +51,8 @@ class Settings:
     openai_base_url: str = ""  # e.g. a vLLM server: http://localhost:8000/v1
     openai_model: str = ""
     device: str = "auto"  # auto | cuda | cpu | mps
+    vlm_dtype: str = ""  # dtype for the answer model only; empty -> same as dtype
+    vlm_scale_spreads: bool = True  # a page twice the area of A4 (a two-page spread) gets twice the image tokens
     vlm_device: str = ""  # GPU for the answer model, e.g. cuda:1 on a 2-GPU machine; empty -> same as device
     dtype: str = "auto"  # auto | bfloat16 | float16 | float32
     max_new_tokens: int = 256
@@ -62,6 +64,7 @@ class Settings:
     confidence_threshold: float = 0.45  # normalised MaxSim below this -> rewrite query
     max_retries: int = 2  # query rewrites allowed per question
     verify_answers: bool = True  # self-check that the answer is supported by the pages
+    answer_policy: str = "best"  # best: a checked answer, else the first real one | last: the last attempt (run 1)
 
     extra: dict = field(default_factory=dict)
 

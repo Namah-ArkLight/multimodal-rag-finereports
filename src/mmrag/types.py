@@ -47,3 +47,4 @@ class Answer:
     queries_tried: list[str] = field(default_factory=list)
     timings_ms: dict = field(default_factory=dict)
     low_confidence: bool = False
+    attempts: list[dict] = field(default_factory=list)  # every answer tried: answer, pages, supported

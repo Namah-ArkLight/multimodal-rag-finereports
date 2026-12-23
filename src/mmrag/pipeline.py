@@ -23,6 +23,18 @@ from .types import Answer, Hit, Page
 log = logging.getLogger(__name__)
 
 
+def rrf(rankings: list[list[Hit]], top_k: int, k: int = 60) -> list[Hit]:
+    """Reciprocal rank fusion: score = sum over rankings of 1 / (k + rank)."""
+    fused: dict[str, float] = {}
+    pages: dict[str, Page] = {}
+    for hits in rankings:
+        for rank, h in enumerate(hits, 1):
+            fused[h.page.key] = fused.get(h.page.key, 0.0) + 1.0 / (k + rank)
+            pages.setdefault(h.page.key, h.page)
+    order = sorted(fused, key=fused.get, reverse=True)[:top_k]
+    return [Hit(page=pages[key], score=fused[key], norm_score=fused[key]) for key in order]
+
+
 class MultimodalRAG:
     def __init__(
         self,
@@ -47,18 +59,28 @@ class MultimodalRAG:
         takes about 7 GB of GPU memory."""
         return build_generator(self.settings)
 
-    @cached_property
-    def _graph(self):
+    def _build_graph(self, retrieve_fn, confidence_threshold: float):
         s = self.settings
         return build_graph(
-            self.retrieve,
+            retrieve_fn,
             self.generator,
             context_pages=s.context_pages,
-            confidence_threshold=s.confidence_threshold,
+            confidence_threshold=confidence_threshold,
             max_retries=s.max_retries,
             verify=s.verify_answers,
             mode="image",
+            answer_policy=s.answer_policy,
         )
+
+    @cached_property
+    def _graph(self):
+        return self._build_graph(self.retrieve, self.settings.confidence_threshold)
+
+    @cached_property
+    def _hybrid_graph(self):
+        # Fused scores are not on the MaxSim scale, so the low-score rewrite is off;
+        # a rewrite still follows an answer that fails the check.
+        return self._build_graph(self.retrieve_hybrid, 0.0)
 
     def close(self) -> None:
         self.store.client.close()
@@ -126,10 +148,23 @@ class MultimodalRAG:
             self._bm25 = BM25PageRetriever(list(self.catalog.values()))
         return self._bm25.search(query, top_k=top_k or self.settings.top_k)
 
+    def retrieve_hybrid(self, query: str, top_k: int | None = None, depth: int = 20, k: int = 60) -> list[Hit]:
+        """Reciprocal rank fusion of ColQwen2 and BM25: score = sum of 1 / (k + rank)
+        over both rankings (Cormack et al. 2009; k = 60 is their value, not tuned)."""
+        rankings = [self.retrieve(query, top_k=depth), self.retrieve_text(query, top_k=depth)]
+        return rrf(rankings, top_k or self.settings.top_k, k)
+
     # ---------------- answering ----------------
     def ask(self, question: str) -> Answer:
+        return self._ask(self._graph, question)
+
+    def ask_hybrid(self, question: str) -> Answer:
+        """Like ``ask`` (page images, same agent), with pages found by fused text and image search."""
+        return self._ask(self._hybrid_graph, question)
+
+    def _ask(self, graph, question: str) -> Answer:
         t0 = time.perf_counter()
-        state = self._graph.invoke({"question": question})
+        state = graph.invoke({"question": question})
         timings = dict(state.get("timings_ms") or {})
         timings["total"] = (time.perf_counter() - t0) * 1000
         pool = state.get("pool") or {}
@@ -144,6 +179,10 @@ class MultimodalRAG:
             queries_tried=state.get("tried", []),
             timings_ms={k: round(v, 1) for k, v in timings.items()},
             low_confidence=supported is False,
+            attempts=[
+                {"answer": a["answer"], "pages": a["context_keys"], "supported": a["supported"]}
+                for a in state.get("attempts", [])
+            ],
         )
 
     def ask_text_baseline(self, question: str) -> Answer:

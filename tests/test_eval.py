@@ -77,6 +77,7 @@ def test_qa_helpers(tmp_path):
     ]
     s = summarize(recs)
     assert s["multimodal"]["all"] == {"n": 2, "accuracy": 0.5, "page_hit_rate": 1.0, "errors": 0}
+    assert "hybrid" not in s
     assert s["text_only"]["chart"]["accuracy"] == 0.0
 
 
@@ -101,6 +102,11 @@ def test_qa_run_continues_after_a_stop(tmp_path):
             return SimpleNamespace(answer="42", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
 
         ask_text_baseline = ask
+
+        def retrieve(self, question, top_k=5):
+            return []
+
+        retrieve_text = retrieve
 
     qs = [{"id": f"q{i}", "type": "table", "question": f"question {i}", "answer": "42"} for i in range(3)]
     progress = tmp_path / "qa_progress.jsonl"
@@ -139,6 +145,11 @@ def test_out_of_memory_costs_one_answer_not_the_run(monkeypatch, tmp_path):
 
         ask_text_baseline = ask
 
+        def retrieve(self, question, top_k=5):
+            return []
+
+        retrieve_text = retrieve
+
     qs = [{"id": "a", "type": "table", "question": "small", "answer": "42"},
           {"id": "b", "type": "table", "question": "big", "answer": "42"}]
     records = run(qs, FakeRAG(), tmp_path / "p.jsonl", {})
@@ -157,5 +168,44 @@ def test_any_other_error_still_stops_the_run(tmp_path):
 
         ask_text_baseline = ask
 
+        def retrieve(self, question, top_k=5):
+            return []
+
+        retrieve_text = retrieve
+
     with pytest.raises(ValueError):
         run([{"id": "a", "type": "table", "question": "q", "answer": "1"}], FakeRAG(), tmp_path / "p.jsonl", {})
+
+
+def test_search_rank_is_scored_apart_from_the_cited_pages(tmp_path):
+    from types import SimpleNamespace
+
+    from eval.qa_accuracy import run, summarize
+    from mmrag.types import Hit, Page
+
+    def hits(*pages):
+        return [Hit(page=Page(doc_id="rep-1a2b3c4d", page=p, image_path=""), score=1.0) for p in pages]
+
+    class FakeRAG:
+        def ask(self, question):  # the agent ends up citing page 9, not the answer page
+            return SimpleNamespace(answer="42", citations=[h.citation() for h in hits(9)], queries_tried=[question],
+                                   timings_ms={"total": 1.0}, attempts=[{"answer": "42", "pages": ["x"], "supported": False}])
+
+        ask_text_baseline = ask_hybrid = ask
+
+        def retrieve(self, question, top_k=5):
+            return hits(4, 3, 7)[:top_k]
+
+        def retrieve_text(self, question, top_k=5):
+            return hits(5, 6)[:top_k]
+
+        retrieve_hybrid = retrieve
+
+    qs = [{"id": "a", "type": "table", "question": "q", "answer": "42", "doc": "rep.pdf", "page": 3}]
+    records = run(qs, FakeRAG(), tmp_path / "p.jsonl", {}, systems=("multimodal", "hybrid", "text_only"))
+    assert records[0]["multimodal_search_rank"] == 2 and records[0]["text_only_search_rank"] is None
+    assert records[0]["multimodal_page_hit"] is False and '"supported": false' in records[0]["multimodal_attempts"]
+    s = summarize(records)
+    assert s["multimodal"]["all"]["search_recall@1"] == 0.0 and s["multimodal"]["all"]["search_recall@3"] == 1.0
+    assert s["multimodal"]["all"]["search_mrr@10"] == 0.5 and s["text_only"]["all"]["search_recall@10"] == 0.0
+    assert set(s) == {"multimodal", "hybrid", "text_only"}

@@ -40,6 +40,7 @@ class RAGState(TypedDict, total=False):
     context_keys: list[str]
     supported: bool | None
     timings_ms: dict[str, float]
+    attempts: list[dict]  # each answer tried: answer, context_keys, supported
 
 
 def _timed(state: RAGState, name: str, t0: float) -> dict[str, float]:
@@ -56,6 +57,7 @@ def build_graph(
     max_retries: int = 2,
     verify: bool = True,
     mode: str = "image",
+    answer_policy: str = "best",
 ):
     def context(state: RAGState) -> list[Hit]:
         pool = sorted(state["pool"].values(), key=lambda h: h.norm_score, reverse=True)
@@ -89,7 +91,9 @@ def build_graph(
         t0 = time.perf_counter()
         hits = context(state)
         ans = generator.answer(state["question"], [h.page for h in hits], mode=mode)  # type: ignore[arg-type]
-        return {"answer": ans, "context_keys": [h.page.key for h in hits], "timings_ms": _timed(state, "generate", t0)}
+        keys = [h.page.key for h in hits]
+        attempts = list(state.get("attempts") or []) + [{"answer": ans, "context_keys": keys, "supported": None}]
+        return {"answer": ans, "context_keys": keys, "attempts": attempts, "timings_ms": _timed(state, "generate", t0)}
 
     def check(state: RAGState) -> RAGState:
         t0 = time.perf_counter()
@@ -98,7 +102,21 @@ def build_graph(
         rejected = list(state.get("rejected") or [])
         if not ok:
             rejected += [k for k in state["context_keys"] if k not in rejected]
-        return {"supported": ok, "rejected": rejected, "timings_ms": _timed(state, "verify", t0)}
+        attempts = [dict(a) for a in state["attempts"]]
+        attempts[-1]["supported"] = ok
+        return {"supported": ok, "rejected": rejected, "attempts": attempts, "timings_ms": _timed(state, "verify", t0)}
+
+    def finish(state: RAGState) -> RAGState:
+        """Pick the answer to return. ``best``: the answer that passed the check;
+        if none did, the first real (not NOT FOUND) answer, which came from the
+        best-ranked pages. ``last``: whatever the final attempt said (run 1)."""
+        attempts = state.get("attempts") or []
+        if answer_policy == "last" or not attempts:
+            return {}
+        passed = [a for a in attempts if a["supported"]]
+        real = [a for a in attempts if not a["answer"].strip().upper().startswith("NOT FOUND")]
+        pick = (passed or real or attempts[-1:])[-1 if passed else 0]
+        return {"answer": pick["answer"], "context_keys": pick["context_keys"]}
 
     def after_retrieve(state: RAGState) -> str:
         # After a failed verification an answer already exists: go straight back to
@@ -109,11 +127,11 @@ def build_graph(
         return "generate"
 
     def after_generate(state: RAGState) -> str:
-        return "verify" if verify else END
+        return "verify" if verify else "finish"
 
     def after_verify(state: RAGState) -> str:
         if state["supported"] or state.get("rewrites", 0) >= max_retries:
-            return END
+            return "finish"
         return "rewrite"
 
     g = StateGraph(RAGState)
@@ -121,9 +139,11 @@ def build_graph(
     g.add_node("rewrite", rewrite)
     g.add_node("generate", generate)
     g.add_node("verify", check)
+    g.add_node("finish", finish)
     g.add_edge(START, "retrieve")
     g.add_conditional_edges("retrieve", after_retrieve, {"rewrite": "rewrite", "generate": "generate"})
     g.add_edge("rewrite", "retrieve")
-    g.add_conditional_edges("generate", after_generate, {"verify": "verify", END: END})
-    g.add_conditional_edges("verify", after_verify, {"rewrite": "rewrite", END: END})
+    g.add_conditional_edges("generate", after_generate, {"verify": "verify", "finish": "finish"})
+    g.add_conditional_edges("verify", after_verify, {"rewrite": "rewrite", "finish": "finish"})
+    g.add_edge("finish", END)
     return g.compile()

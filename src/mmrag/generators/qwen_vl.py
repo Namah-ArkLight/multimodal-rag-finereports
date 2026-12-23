@@ -12,12 +12,29 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 
 from PIL import Image
 
 from .base import ChatGenerator, Parts
 
 log = logging.getLogger(__name__)
+
+A4_PIXELS = 1190 * 1684  # an A4 page rendered at the default 144 dpi
+_DEGENERATE = re.compile(r"^(.)\1{15,}")  # e.g. "!!!!!!!!": what NaN scores decode to
+
+
+def page_budget(im: Image.Image, max_pixels: int, scale_spreads: bool = True) -> int:
+    """Pixel budget for one page image. With ``scale_spreads`` a page larger
+    than A4 (a two-page spread is about twice the area) gets up to twice the
+    budget, so each printed page keeps the same detail."""
+    if not scale_spreads:
+        return max_pixels
+    return int(max_pixels * min(2.0, max(1.0, im.width * im.height / A4_PIXELS)))
+
+
+def is_degenerate(text: str) -> bool:
+    return bool(_DEGENERATE.match(text.strip()))
 
 
 def fit_to_pixels(im: Image.Image, max_pixels: int, factor: int = 28) -> Image.Image:
@@ -33,6 +50,17 @@ def fit_to_pixels(im: Image.Image, max_pixels: int, factor: int = 28) -> Image.I
     return im if (w_bar, h_bar) == (w, h) else im.resize((w_bar, h_bar), Image.BICUBIC)
 
 
+_ORIGINAL_USE_GQA = None
+
+
+def restore_gqa() -> None:
+    """Undo ``_repeat_kv_on_old_gpus`` (used by eval.gpu_check to compare)."""
+    if _ORIGINAL_USE_GQA is not None:
+        from transformers.integrations import sdpa_attention
+
+        sdpa_attention.use_gqa_in_sdpa = _ORIGINAL_USE_GQA
+
+
 def _repeat_kv_on_old_gpus(torch, device: str) -> None:
     """Before Ampere there is no flash kernel, and SDPA with ``enable_gqa`` then
     falls back to the math kernel, which builds the full tokens x tokens
@@ -45,6 +73,8 @@ def _repeat_kv_on_old_gpus(torch, device: str) -> None:
     except ImportError:
         return
     if hasattr(sdpa_attention, "use_gqa_in_sdpa"):
+        global _ORIGINAL_USE_GQA
+        _ORIGINAL_USE_GQA = _ORIGINAL_USE_GQA or sdpa_attention.use_gqa_in_sdpa
         sdpa_attention.use_gqa_in_sdpa = lambda *args, **kwargs: False
         log.info("GPU before Ampere: attention repeats key/value heads instead of using enable_gqa")
 
@@ -60,6 +90,8 @@ class QwenVLGenerator(ChatGenerator):
         max_new_tokens: int = 256,
         min_pixels: int = 256 * 28 * 28,
         max_pixels: int = 1280 * 28 * 28,
+        scale_spreads: bool = True,
+        repeat_kv: bool = True,
     ):
         import torch
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
@@ -74,17 +106,24 @@ class QwenVLGenerator(ChatGenerator):
         ).eval()
         self.processor = AutoProcessor.from_pretrained(model_name, min_pixels=min_pixels, max_pixels=max_pixels)
         self.max_pixels = max_pixels
+        self.scale_spreads = scale_spreads
         self.max_new_tokens = max_new_tokens
-        _repeat_kv_on_old_gpus(torch, self.device)
+        self.dtype = dtype
+        if repeat_kv:
+            _repeat_kv_on_old_gpus(torch, self.device)
         self._logged_size = False
+        self.degenerate_outputs = 0
+        self.degenerate_calls: list[tuple] = []  # (system, parts, max_new_tokens), for eval.gpu_check
         self._torch = torch
 
-    def _chat(self, system: str, parts: Parts, max_new_tokens: int | None = None) -> str:
+    def prepare(self, system: str, parts: Parts):
+        """Model inputs for one call (on the model's device) and the number of images."""
         content, images = [], []
         for part in parts:
             if part["type"] == "image":
                 with Image.open(part["path"]) as im:
-                    images.append(fit_to_pixels(im.convert("RGB"), self.max_pixels))
+                    im = im.convert("RGB")
+                    images.append(fit_to_pixels(im, page_budget(im, self.max_pixels, self.scale_spreads)))
                 content.append({"type": "image"})
             else:
                 content.append({"type": "text", "text": part["text"]})
@@ -96,12 +135,21 @@ class QwenVLGenerator(ChatGenerator):
         inputs = self.processor(text=[prompt], images=images or None, padding=True, return_tensors="pt").to(
             self.model.device
         )
+        return inputs, len(images)
+
+    def _chat(self, system: str, parts: Parts, max_new_tokens: int | None = None) -> str:
+        inputs, n_images = self.prepare(system, parts)
         if not self._logged_size:
-            log.info("first prompt: %d tokens for %d page image(s)", inputs["input_ids"].shape[1], len(images))
+            log.info("first prompt: %d tokens for %d page image(s)", inputs["input_ids"].shape[1], n_images)
             self._logged_size = True
         with self._torch.inference_mode():
             out = self.model.generate(
                 **inputs, max_new_tokens=max_new_tokens or self.max_new_tokens, do_sample=False
             )
         new_tokens = out[:, inputs["input_ids"].shape[1] :]
-        return self.processor.batch_decode(new_tokens, skip_special_tokens=True)[0]
+        text = self.processor.batch_decode(new_tokens, skip_special_tokens=True)[0]
+        if is_degenerate(text):
+            self.degenerate_outputs += 1
+            self.degenerate_calls.append((system, parts, max_new_tokens))
+            log.warning("degenerate output %r (%d images, %d tokens)", text[:20], n_images, inputs["input_ids"].shape[1])
+        return text

@@ -17,4 +17,8 @@ Interview notes:
 * nDCG@5 uses the BEIR definition (relevance-graded gain, log2 discount). On ViDoRe v1 each query has one relevant
   page, so nDCG@5 = 1/log2(rank+1) if the page is in the top 5, else 0, averaged over queries.
 * The agent rewrites a query when the mean best cosine per query token (MaxSim / query length) is below a threshold
-  calibrated on ViDoRe, and re-answers if the self-check says the answer is unsupported (max 2 retries).
+  (0.45, a fixed default; ViDoRe `tatdqa_test` suggested 0.67 but separated right from wrong top-1 pages poorly,
+  balanced accuracy 0.58, so it was not adopted), and re-answers if the self-check says the answer is unsupported
+  (max 2 retries). It returns an answer that passed the self-check, or else its first real answer, marked low confidence.
+* Before the frozen run, settings are checked only on `data/qa/annual_reports_dev.jsonl` (41 practice questions on
+  other pages), never on the 100 test questions.

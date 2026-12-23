@@ -7,4 +7,10 @@ Every number quoted in the README or a CV must come from a file in this folder.
   end; it is **not** a measurement of ColQwen2 or Qwen2.5-VL. Produced by `make smoke` and `eval.latency`.
 * `vidore_20261221T154104Z.json/.md`: ViDoRe retrieval on `tatdqa_test`, written by the GPU notebook
   (`notebooks/gpu_eval.ipynb`, part B) on Google Colab.
-* `qa_*.json/.csv`, `latency_*.json`: written by parts D and E of the same notebook. Not added yet.
+* `run1_kaggle/`: first full run on the five annual reports (Kaggle, 2 x T4, 22 December 2026): the index summary
+  (2,250 pages), the 100-question accuracy run and the latency run. **Kept for the record, not quoted.** The
+  agent's retry loop threw away its first answer: 44 of 100 questions went into it and only 3 of those came back
+  right, and 4 answers were runs of "!". The code was changed after this run (the agent keeps its best answer,
+  spreads get more image detail; `ANSWER_VERSION = 3`), so the next run replaces these numbers.
+* `gpu_check_*/`: the short diagnostic run (`notebooks/gpu_check_kaggle.ipynb`) before the next full run.
+* `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.
