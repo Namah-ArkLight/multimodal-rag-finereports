@@ -13,7 +13,7 @@ _DEGENERATE = re.compile(r"^(.)\1{15,}")  # e.g. "!!!!!!!!": what non-finite sco
 def is_degenerate(text: str) -> bool:
     return bool(_DEGENERATE.match(text.strip()))
 
-Mode = Literal["image", "text"]
+Mode = Literal["image", "text", "image_text"]
 # A chat turn is a list of parts: {"type": "text", "text": ...} or {"type": "image", "path": ...}
 Parts = list[dict]
 
@@ -24,13 +24,17 @@ def page_label(i: int) -> str:
 
 def context_parts(pages: list[Page], mode: Mode, max_chars_per_page: int = 6000) -> Parts:
     """Pages as chat parts. In ``image`` mode the VLM sees the rendered page;
-    in ``text`` mode (the baseline) it sees only the extracted text."""
+    in ``text`` mode (the baseline) it sees only the extracted text; in
+    ``image_text`` mode it sees the page image followed by the page's text."""
     parts: Parts = []
     for i, p in enumerate(pages):
         header = f"[{page_label(i)}] {p.doc_id}, page {p.page}"
-        if mode == "image":
+        if mode in ("image", "image_text"):
             parts.append({"type": "text", "text": header})
             parts.append({"type": "image", "path": p.image_path})
+            if mode == "image_text" and p.text:
+                body = p.text[:max_chars_per_page]
+                parts.append({"type": "text", "text": f"Text of [{page_label(i)}] (from the PDF, table columns may be out of order):\n{body}"})
         else:
             body = (p.text or "")[:max_chars_per_page] or "(no extractable text)"
             parts.append({"type": "text", "text": f"{header}\n{body}"})

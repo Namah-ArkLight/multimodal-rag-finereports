@@ -261,3 +261,63 @@ def test_stop_on_error_does_not_save_the_failed_question(monkeypatch, tmp_path):
     with pytest.raises(StoppedOnError):
         run(qs, FakeRAG(), progress, {}, stop_on_error=True)
     assert set(load_progress(progress, {})) == {"a"}
+
+
+def test_system_variants_pass_their_context_setup():
+    from types import SimpleNamespace
+
+    from eval.qa_accuracy import parse_system, run, summarize
+
+    assert parse_system("hybrid_p5_text") == ("hybrid", 5, True)
+    assert parse_system("multimodal") == ("multimodal", None, False)
+    for bad in ("text_only_text", "hybrid_p0", "hybrid_text_p5", "bm25"):
+        with pytest.raises(ValueError):
+            parse_system(bad)
+
+    calls = []
+
+    class FakeRAG:
+        def ask_hybrid(self, question, **kw):
+            calls.append(kw)
+            return SimpleNamespace(answer="42", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
+
+        def ask_text_baseline(self, question, **kw):
+            calls.append(kw)
+            return SimpleNamespace(answer="7", citations=[], queries_tried=[question], timings_ms={"total": 1.0})
+
+        def retrieve_hybrid(self, question, top_k=5):
+            return []
+
+        retrieve_text = retrieve_hybrid
+
+    qs = [{"id": "a", "type": "table", "question": "q", "answer": "42"}]
+    records = run(qs, FakeRAG(), None, {}, systems=("hybrid", "hybrid_p5", "hybrid_p5_text", "text_only_p5"))
+    assert calls == [{}, {"context_pages": 5}, {"context_pages": 5, "page_text": True}, {"context_pages": 5}]
+    s = summarize(records)
+    assert list(s) == ["hybrid", "hybrid_p5", "hybrid_p5_text", "text_only_p5"]
+    assert s["hybrid_p5_text"]["all"]["accuracy"] == 1.0 and s["text_only_p5"]["all"]["accuracy"] == 0.0
+
+
+def test_choose_variant_needs_a_clear_practice_gain():
+    from eval.choose_variant import choose, settings_for
+
+    def summary(**right):
+        return {k: {"all": {"n": 41, "accuracy": v / 41, "errors": 0}} for k, v in right.items()}
+
+    def records(**secs):
+        return [{f"{k}_latency_ms": str(s * 1000) for k, s in secs.items()}]
+
+    cands = ["hybrid_p5", "hybrid_text", "hybrid_p5_text"]
+    lat = records(hybrid=19, hybrid_p5=28, hybrid_text=25, hybrid_p5_text=36)
+    # one answer better is not enough
+    assert choose(summary(hybrid=19, hybrid_p5=20, hybrid_text=19, hybrid_p5_text=18), lat, cands)["choice"] == "hybrid"
+    # the most right wins; a tie goes to the faster one
+    assert choose(summary(hybrid=19, hybrid_p5=23, hybrid_text=23, hybrid_p5_text=22), lat, cands)["choice"] == "hybrid_text"
+    # too slow does not count
+    slow = records(hybrid=19, hybrid_p5=28, hybrid_text=25, hybrid_p5_text=50)
+    assert choose(summary(hybrid=19, hybrid_p5=19, hybrid_text=19, hybrid_p5_text=30), slow, cands)["choice"] == "hybrid"
+    s = summary(hybrid=19, hybrid_p5=19, hybrid_text=19, hybrid_p5_text=30)
+    s["hybrid_p5_text"]["all"]["errors"] = 1
+    assert choose(s, lat, cands)["choice"] == "hybrid"
+    assert settings_for("hybrid_p5_text") == {"MMRAG_SEARCH": "hybrid", "MMRAG_CONTEXT_PAGES": "5", "MMRAG_PAGE_TEXT": "true"}
+    assert settings_for("hybrid") == {"MMRAG_SEARCH": "hybrid", "MMRAG_PAGE_TEXT": "false"}

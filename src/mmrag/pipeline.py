@@ -59,28 +59,42 @@ class MultimodalRAG:
         takes about 7 GB of GPU memory."""
         return build_generator(self.settings)
 
-    def _build_graph(self, retrieve_fn, confidence_threshold: float):
+    def _build_graph(self, retrieve_fn, confidence_threshold: float, context_pages: int | None = None,
+                     page_text: bool | None = None):
         s = self.settings
+        page_text = s.page_text if page_text is None else page_text
         return build_graph(
             retrieve_fn,
             self.generator,
-            context_pages=s.context_pages,
+            context_pages=context_pages or s.context_pages,
             confidence_threshold=confidence_threshold,
             max_retries=s.max_retries,
             verify=s.verify_answers,
-            mode="image",
+            mode="image_text" if page_text else "image",
             answer_policy=s.answer_policy,
         )
 
-    @cached_property
-    def _graph(self):
-        return self._build_graph(self.retrieve, self.settings.confidence_threshold)
+    def _graph_for(self, search: str, context_pages: int | None = None, page_text: bool | None = None):
+        """The agent graph for one search (image or hybrid) and context setup, built once."""
+        graphs = self.__dict__.setdefault("_graphs", {})
+        key = (search, context_pages or self.settings.context_pages,
+               self.settings.page_text if page_text is None else page_text)
+        if key not in graphs:
+            if search == "hybrid":
+                # Fused scores are not on the MaxSim scale, so the low-score rewrite is off;
+                # a rewrite still follows an answer that fails the check.
+                graphs[key] = self._build_graph(self.retrieve_hybrid, 0.0, key[1], key[2])
+            else:
+                graphs[key] = self._build_graph(self.retrieve, self.settings.confidence_threshold, key[1], key[2])
+        return graphs[key]
 
-    @cached_property
+    @property
+    def _graph(self):
+        return self._graph_for("image")
+
+    @property
     def _hybrid_graph(self):
-        # Fused scores are not on the MaxSim scale, so the low-score rewrite is off;
-        # a rewrite still follows an answer that fails the check.
-        return self._build_graph(self.retrieve_hybrid, 0.0)
+        return self._graph_for("hybrid")
 
     def close(self) -> None:
         self.store.client.close()
@@ -155,12 +169,14 @@ class MultimodalRAG:
         return rrf(rankings, top_k or self.settings.top_k, k)
 
     # ---------------- answering ----------------
-    def ask(self, question: str) -> Answer:
-        return self._ask(self._graph, question)
+    def ask(self, question: str, context_pages: int | None = None, page_text: bool | None = None) -> Answer:
+        """ColQwen2 search, page images to the VLM. ``context_pages`` and ``page_text``
+        override the settings for this call (used to compare setups on one loaded model)."""
+        return self._ask(self._graph_for("image", context_pages, page_text), question)
 
-    def ask_hybrid(self, question: str) -> Answer:
+    def ask_hybrid(self, question: str, context_pages: int | None = None, page_text: bool | None = None) -> Answer:
         """Like ``ask`` (page images, same agent), with pages found by fused text and image search."""
-        return self._ask(self._hybrid_graph, question)
+        return self._ask(self._graph_for("hybrid", context_pages, page_text), question)
 
     def _ask(self, graph, question: str) -> Answer:
         t0 = time.perf_counter()
@@ -185,12 +201,12 @@ class MultimodalRAG:
             ],
         )
 
-    def ask_text_baseline(self, question: str) -> Answer:
+    def ask_text_baseline(self, question: str, context_pages: int | None = None) -> Answer:
         """Text-only RAG: BM25 over extracted page text, generator sees text only.
         Same generator and number of context pages as ``ask`` so the comparison
         isolates the effect of reading page images."""
         t0 = time.perf_counter()
-        hits = self.retrieve_text(question, top_k=self.settings.context_pages)
+        hits = self.retrieve_text(question, top_k=context_pages or self.settings.context_pages)
         ans = self.generator.answer(question, [h.page for h in hits], mode="text")
         return Answer(
             question=question,

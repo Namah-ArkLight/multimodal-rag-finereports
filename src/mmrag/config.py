@@ -63,6 +63,7 @@ class Settings:
     # retrieval + agent
     top_k: int = 5  # pages returned by retrieval
     context_pages: int = 3  # pages shown to the generator
+    page_text: bool = False  # with page images, also give the generator each page's PDF text
     prefetch_k: int = 0  # 0: exact MaxSim over every page; N: shortlist N pages by the mean vector first
     confidence_threshold: float = 0.45  # normalised MaxSim below this -> rewrite query
     max_retries: int = 2  # query rewrites allowed per question

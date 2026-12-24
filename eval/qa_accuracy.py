@@ -19,8 +19,11 @@ otherwise normalised substring). Every prediction is written to a CSV with an
 empty ``manual_check`` column: review it before quoting a number.
 
 ``--systems`` picks the systems (``hybrid`` = fused text and image page search,
-page images to the VLM). For each, the first search with the question as asked
-is scored too (``search_recall@k``), apart from the pages the agent ends up citing.
+page images to the VLM). A system name can end in ``_p<N>`` (the VLM reads N pages
+instead of ``MMRAG_CONTEXT_PAGES``) and, for the image systems, ``_text`` (each page
+image comes with the page's PDF text): ``hybrid_p5_text``. For each, the first
+search with the question as asked is scored too (``search_recall@k``), apart from
+the pages the agent ends up citing.
 
 Each answered question is saved to ``qa_progress_<name>.jsonl`` in ``--out`` straight
 away. If the run stops, the same command continues from there; the file is
@@ -33,6 +36,7 @@ import argparse
 import csv
 import json
 import logging
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,6 +76,15 @@ def page_hit(citations: list[dict], row: dict) -> bool | None:
 
 SYSTEMS = ("multimodal", "hybrid", "text_only")
 SEARCH_DEPTH = 10
+_SYSTEM = re.compile(r"^(multimodal|hybrid|text_only)(?:_p(\d+))?(_text)?$")
+
+
+def parse_system(name: str) -> tuple[str, int | None, bool]:
+    """``hybrid_p5_text`` -> ("hybrid", 5, True). Raises ValueError for an unknown name."""
+    m = _SYSTEM.match(name)
+    if not m or (m[1] == "text_only" and m[3]) or (m[2] and int(m[2]) < 1):
+        raise ValueError(name)
+    return m[1], int(m[2]) if m[2] else None, bool(m[3])
 
 
 def search_rank(hits, row: dict) -> int | None:
@@ -83,7 +96,7 @@ def search_rank(hits, row: dict) -> int | None:
 
 
 def summarize(records: list[dict]) -> dict:
-    systems = [s for s in SYSTEMS if records and f"{s}_correct" in records[0]]
+    systems = [k[: -len("_correct")] for k in (records[0] if records else {}) if k.endswith("_correct")]
     out = {}
     for system in systems:
         out[system] = {}
@@ -144,12 +157,21 @@ def load_progress(path: Path, setup: dict) -> dict[str, dict]:
 
 
 def _system_fns(rag, system: str):
+    base, pages, page_text = parse_system(system)
     ask, search = {
         "multimodal": ("ask", "retrieve"),
         "hybrid": ("ask_hybrid", "retrieve_hybrid"),
         "text_only": ("ask_text_baseline", "retrieve_text"),
-    }[system]
-    return getattr(rag, ask), getattr(rag, search)
+    }[base]
+    ask_fn = getattr(rag, ask)
+    kwargs = {}
+    if pages:
+        kwargs["context_pages"] = pages
+    if page_text:
+        kwargs["page_text"] = True
+    if kwargs:
+        return (lambda question: ask_fn(question, **kwargs)), getattr(rag, search)
+    return ask_fn, getattr(rag, search)
 
 
 class StoppedOnError(RuntimeError):
@@ -200,11 +222,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("questions")
     ap.add_argument("--out", default="results")
-    ap.add_argument("--systems", default="multimodal,text_only", help=f"comma-separated, from {','.join(SYSTEMS)}")
+    ap.add_argument("--systems", default="multimodal,text_only",
+                    help=f"comma-separated, from {','.join(SYSTEMS)}, each optionally with _p<N> and _text")
     ap.add_argument("--stop-on-error", action="store_true", help="stop at the first out-of-memory error")
     args = ap.parse_args(argv)
     systems = tuple(s.strip() for s in args.systems.split(",") if s.strip())
-    unknown = set(systems) - set(SYSTEMS)
+    unknown = set()
+    for s in systems:
+        try:
+            parse_system(s)
+        except ValueError:
+            unknown.add(s)
     if unknown:
         ap.error(f"unknown systems: {sorted(unknown)}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

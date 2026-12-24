@@ -167,3 +167,42 @@ def test_gpu_check_runs_on_the_stand_ins(indexed, synthetic):
     assert len(mem) == 2 and all("error" in r for r in mem)
     md = to_markdown({"run_at_utc": "x", "environment": {}, "search": summary, "degenerate": deg, "memory": mem})
     assert "recall@5" in md and "Three largest pages" in md
+
+
+def test_page_text_and_more_pages_reach_the_generator(tmp_path):
+    from mmrag.generators.base import context_parts
+    from mmrag.types import Page
+
+    pages = [Page(doc_id="r", page=i, image_path=f"p{i}.png", text=f"Revenue {i}00") for i in (1, 2)]
+    parts = context_parts(pages, "image_text")
+    assert [p["type"] for p in parts] == ["text", "image", "text"] * 2
+    assert "Revenue 200" in parts[5]["text"] and "[P2]" in parts[5]["text"]
+    assert [p["type"] for p in context_parts(pages, "image")] == ["text", "image"] * 2
+
+    seen = []
+
+    class Spy:
+        name = "spy"
+
+        def answer(self, question, pages, mode="image"):
+            seen.append((len(pages), mode))
+            return "42 [P1]"
+
+        def rewrite(self, question, tried):
+            return question
+
+        def verify(self, question, answer, pages, mode="image"):
+            return True
+
+    from mmrag.config import Settings
+    from mmrag.embedders.hashing import HashingEmbedder
+    from mmrag.pipeline import MultimodalRAG
+    from mmrag.types import Hit
+
+    rag = MultimodalRAG(Settings(data_dir=tmp_path, qdrant_path=":memory:"), embedder=HashingEmbedder(), generator=Spy())
+    many = [Hit(page=Page(doc_id="r", page=i, image_path=""), score=1.0 / i, norm_score=1.0 / i) for i in range(1, 7)]
+    rag.retrieve = rag.retrieve_hybrid = lambda q, top_k=None: many[: top_k or 6]
+    rag.ask_hybrid("q")
+    rag.ask_hybrid("q", context_pages=5, page_text=True)
+    rag.ask("q", context_pages=5)
+    assert seen == [(3, "image"), (5, "image_text"), (5, "image")]
