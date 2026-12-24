@@ -109,3 +109,36 @@ alongside, exact search, and the answer the agent keeps.
 
 If all four hold, the second final run (`notebooks/final_run_kaggle.ipynb`, results in `results/final2`) is run
 with no further change.
+
+## The second final run (24 December 2026)
+
+Results: `results/final2_20261224/`. It ran `notebooks/final_run_kaggle.ipynb` with Amendment 1's settings and
+no other change (the setup recorded in each results file: answer model float16 with its image encoder in float32,
+spreads not doubled, exact search, the answer the agent keeps). **It is valid**: no out-of-memory error on the
+41 practice questions, the 100 test questions or the 100 timed requests, and both results files say `valid: true`.
+
+The short check (`gpu_check2_kaggle.ipynb`) was not run first; the final run was started directly. Its four
+conditions, read from this run's own practice results and speed step instead:
+
+| condition | result |
+|---|---|
+| no out-of-memory error | met: none anywhere, Reliance and Infosys spreads included |
+| no "!!!!" answer | met: none in any answer or in any of the agent's attempts; itc-text-d9, "!!!!" in the GPU check, is now answered correctly |
+| answer time near the GPU check's ~11 s | **not met**: median 18.9 s for both image systems (text-only 1.9-2.4 s, as in the GPU check, so the language model in float16 is fast again). The extra ~8 s is the image encoder in float32: a T4's float32 is much slower than its float16 |
+| practice accuracy not below 21 of 41 | multimodal met (22); **hybrid not met (19)**. Four practice answers changed: one gained (itc-text-d9, the old "!!!!"), three lost (hdfc-text-d6 "over 4,000" for 4,175; reliance-table-d3 cut to "[1]"; reliance-table-d6 a different goodwill figure), all with the right page found at the same rank. Small precision changes flipping answers, not a search or memory failure |
+
+The settings are **not** changed after this run: the test answers have been seen, and changing them now would tune
+on the test set. The two missed conditions are reported with the numbers: latency is quoted as measured here,
+and the hybrid practice result is reported next to the test result.
+
+Measured (automatic scoring; the `manual_check` column is still empty, so these are not yet for a CV):
+
+| 100 test questions | hybrid | multimodal | text-only |
+|---|---|---|---|
+| answer accuracy | 66% | 63% | 56% |
+| table / chart / text | 62% / 61% / 76% | 59% / 64% / 67% | 50% / 30% / 88% |
+| answer page cited | 77% | 74% | 79% |
+| first-search recall@5 | 0.87 | 0.81 | 0.84 |
+| practice (41) accuracy | 19 / 41 | 22 / 41 | 13 / 41 |
+
+API latency (combined search, one T4, 100 questions, none failed): p50 18.9 s, p95 32.3 s, max 60.2 s.

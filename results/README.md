@@ -19,4 +19,7 @@ Every number quoted in the README or a CV must come from a file in this folder.
 * `final_void_20261223/`: the first final run (`notebooks/final_run_kaggle.ipynb`, 2 x T4). **Void**: 28-30 of the
   100 answers of each image system failed with out-of-memory errors and were scored wrong, and the speed step
   stopped. Kept for the record only; `docs/FINAL_RUN.md`, Amendment 1, says why and what changed.
+* `final2_20261224/`: the second final run (`notebooks/final_run_kaggle.ipynb`, 2 x T4), valid, no
+  out-of-memory error. `docs/FINAL_RUN.md` has its numbers and the two pre-set conditions it missed. The
+  predictions still need the `manual_check` column filled in before a number goes on a CV.
 * `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.
