@@ -68,3 +68,58 @@ Page hit counts only the page named in each question: no other pages were added 
 * The practice results of all four setups, labelled as practice.
 * The 24 December numbers stay on the CV until the held-out results are checked by hand. They are then replaced
   only if the held-out run is valid; if the new numbers are lower, the lower numbers are the ones reported.
+
+## Result (added 25 December 2026, after the run)
+
+The run (`results/improve1_20261224/`, Kaggle, 2 x T4) is valid: no answer failed in any step, and the latency
+step finished with no failures.
+
+**Practice questions (41), used only for the choice:**
+
+| setup | right | median answer time |
+|---|---|---|
+| `hybrid` | 19 | 21.3 s |
+| `hybrid_p5` | 20 | 33.9 s |
+| `hybrid_text` | 20 | 25.2 s |
+| `hybrid_p5_text` | **25** | 42.3 s |
+
+By the rule, `hybrid_p5_text` was chosen: 6 more than `hybrid`, under 45 s.
+
+**Held-out questions (73), after the hand check:**
+
+| setup | all | chart (20) | table (26) | text (27) | median answer time |
+|---|---|---|---|---|---|
+| `hybrid_p5_text` (chosen) | 50 (68.5%) | 13 | 18 | 19 | 42.2 s |
+| `hybrid` | **51 (69.9%)** | 14 | 17 | 20 | 21.6 s |
+| multimodal | 51 (69.9%) | 14 | 16 | 21 | 21.7 s |
+| text-only | 42 (57.5%) | 7 | 16 | 19 | 3.0 s |
+
+API latency with the chosen setup on the 73 questions: p50 42.2 s, p95 50.6 s.
+
+**The chosen setup did not hold up on new questions.** Its 6-answer gain on the 41 practice questions became one
+answer fewer than `hybrid` on the 73 held-out questions, at twice the time per answer. The practice set was too
+small to pick between setups this close. Reading 5 pages with their text did help tables (18 against 17) but cost
+a chart and a text answer.
+
+Both image systems answer 9 more of the 73 than text-only (12.3 points), almost all on charts (14 against 7).
+This is in line with the 100 test questions of 24 December (hybrid 66%, text-only 56%).
+
+**Hand check (25 December 2026), against the report pages:**
+
+* The scorer did not accept number words: "four meetings" for gold 4 was marked wrong for three systems
+  (hdfc-text-h4). Fixed in `eval/metrics.py`: a whole-number gold answer up to 20 also matches its word. Re-scoring
+  every saved run with the fix changes no mark in the 24 December test or practice results.
+* infosys-table-h5, text-only: "37 million" for Rs 37 crore. The scorer does not check units, so this was set to
+  wrong by hand.
+* infosys-text-h2, hybrid and multimodal: "62.4 MWp" where the gold is 62.42. The report itself says 62.4 MWp on
+  page 70 (62.42 on page 30), so both were set to right by hand.
+* Two questions are worded loosely, though no answer is affected: itc-text-h1 (the page calls FMCG-Others
+  "FMCG Businesses", while the total FMCG segment revenue is Rs 61,309.40 crore) and tata-text-h5 (the report
+  also gives about 26,522 flexible staff across the group). No system gave the other figure, so the marks stand.
+  Namah should still check the questions and the gold answers.
+
+**Recommendation, for Harsh to decide:** keep the 24 December answer settings (`hybrid`, 3 page images), which
+match the chosen setup's accuracy at half the time. The page text option (`PAGE_TEXT`) and `CONTEXT_PAGES=5` stay
+in the code, off by default. The 24 December numbers
+stay on the CV unless the project decides to add the held-out result: `hybrid` 69.9% against text-only 57.5% on 73
+questions written after the system was built.

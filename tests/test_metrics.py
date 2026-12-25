@@ -60,3 +60,12 @@ def test_parse_numbers_accounting_formats():
 )
 def test_answer_correct(pred, gold, ok):
     assert answer_correct(pred, gold) is ok
+
+
+def test_answer_correct_accepts_number_words_for_small_counts():
+    from eval.metrics import answer_correct
+
+    assert answer_correct("The committee held four meetings in FY 2025-26.", "4")
+    assert not answer_correct("The committee held five meetings.", "4")
+    assert not answer_correct("HDFC Bank has five key subsidiaries.", "15")
+    assert not answer_correct("one share became 16,384 shares", "4,096")  # words only count for small golds

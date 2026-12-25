@@ -22,4 +22,8 @@ Every number quoted in the README or a CV must come from a file in this folder.
 * `final2_20261224/`: the second final run (`notebooks/final_run_kaggle.ipynb`, 2 x T4), valid, no
   out-of-memory error. `docs/FINAL_RUN.md` has its numbers and the two pre-set conditions it missed. The
   predictions still need the `manual_check` column filled in before a number goes on a CV.
+* `improve1_20261224/`: the improvement round (`notebooks/improve_kaggle.ipynb`, 2 x T4, 24 December 2026), valid,
+  no errors: the four answer setups on the practice questions, the setup the pre-set rule chose (`choice.json`),
+  the 73 held-out questions and the API latency of the chosen setup. Re-scored with the current scorer; the
+  `manual_check` column holds the three marks changed by hand. `docs/IMPROVEMENT_ROUND.md` has the numbers.
 * `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.

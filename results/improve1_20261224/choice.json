@@ -1,0 +1,40 @@
+{
+  "choice": "hybrid_p5_text",
+  "why": "hybrid_p5_text: 25 of 41 right against 19 for hybrid, median 42.3 s",
+  "rule": {
+    "min_gain": 2,
+    "max_median_s": 45.0
+  },
+  "practice": {
+    "hybrid": {
+      "right": 19,
+      "n": 41,
+      "errors": 0,
+      "median_s": 21.3
+    },
+    "hybrid_p5": {
+      "right": 20,
+      "n": 41,
+      "errors": 0,
+      "median_s": 33.9
+    },
+    "hybrid_text": {
+      "right": 20,
+      "n": 41,
+      "errors": 0,
+      "median_s": 25.2
+    },
+    "hybrid_p5_text": {
+      "right": 25,
+      "n": 41,
+      "errors": 0,
+      "median_s": 42.3
+    }
+  },
+  "api_env": {
+    "MMRAG_SEARCH": "hybrid",
+    "MMRAG_CONTEXT_PAGES": "5",
+    "MMRAG_PAGE_TEXT": "true"
+  },
+  "practice_file": "qa_annual_reports_dev_20261224T153530Z.json"
+}

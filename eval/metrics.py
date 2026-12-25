@@ -57,6 +57,10 @@ def evaluate_run(run: Run, qrels: Qrels, ks: Sequence[int] = (1, 5, 10)) -> dict
 # ---------------- answer accuracy ----------------
 
 _NUM = re.compile(r"-?\(?\d[\d,]*\.?\d*\)?")
+_WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen twenty".split())}
+_WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.I)
 
 
 def parse_numbers(text: str) -> list[float]:
@@ -94,6 +98,7 @@ def answer_correct(prediction: str, gold: str) -> bool:
       "9,305", "23.18%" matches "23.2", but "9,350" does not.
     * Otherwise: the normalised gold string must appear in the prediction.
     * A prediction that says "negative" has its numbers read as negative.
+    * A whole-number gold answer up to 20 also matches its word: "four meetings" for 4.
     * "NOT FOUND" is always wrong.
     """
     if not prediction or prediction.strip().upper().startswith("NOT FOUND"):
@@ -102,6 +107,8 @@ def answer_correct(prediction: str, gold: str) -> bool:
     gold_nums = parse_numbers(gold)
     if gold_nums:
         pred_nums = parse_numbers(prediction)
+        if all(g == int(g) and 0 <= g <= 20 for g in gold_nums):
+            pred_nums += [float(_WORDS[w.lower()]) for w in _WORD.findall(prediction)]
         if re.search(r"\bnegative\b", prediction, re.I):  # "negative at 22,236" means -22,236
             pred_nums = [-abs(p) for p in pred_nums]
         decimals = [_decimals(t) for t in gold_tokens if t.strip("()-").replace(",", "") not in ("", ".")]
