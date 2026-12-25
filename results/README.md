@@ -26,4 +26,4 @@ Every number quoted in the README or a CV must come from a file in this folder.
   no errors: the four answer setups on the practice questions, the setup the pre-set rule chose (`choice.json`),
   the 73 held-out questions and the API latency of the chosen setup. Re-scored with the current scorer; the
   `manual_check` column holds the three marks changed by hand. `docs/IMPROVEMENT_ROUND.md` has the numbers.
-* `qa_*.json/.csv`, `latency_*.json` at the top level: the frozen run quoted in the README. Not added yet.
+* The README quotes `final2_20261224/` (test questions, latency) and `improve1_20261224/` (held-out questions).

@@ -29,30 +29,34 @@ Text-only RAG first turns a PDF into text: OCR, layout parsing, chunking. Tables
 | API / UI | `src/mmrag/api.py`, `app/streamlit_app.py` | FastAPI (`/ingest`, `/query`, `/pages`, `/health`, latency header) and a Streamlit front end that shows the cited page images. |
 | Evaluation | `eval/` | ViDoRe retrieval (nDCG@k, Recall@k, MRR), end-to-end QA accuracy by question type, API p50/p95 latency. |
 | GPU notebook | `notebooks/gpu_eval.ipynb` | Runs every GPU step on a free Colab/Kaggle T4 and writes results to `results/`. |
-| Tests | `tests/` | 47 tests: metrics against hand-computed values, Qdrant MaxSim against a NumPy reference (embedded and server mode), agent control flow, ingestion, API, evaluation harness, CLI, GPU helper functions. |
+| Tests | `tests/` | 72 tests: metrics against hand-computed values, Qdrant MaxSim against a NumPy reference (embedded and server mode), agent control flow, ingestion, API, evaluation harness, CLI, GPU helper functions. |
 
 ## Results
 
-> **Status:** the code is complete and the CPU path is fully tested (see [docs/CV_METRICS.md](docs/CV_METRICS.md) for which command produces which number). The ViDoRe numbers on `tatdqa_test` were measured on 21 December 2026 with `notebooks/gpu_eval.ipynb` ([results/vidore_20261221T154104Z.json](results/vidore_20261221T154104Z.json)). Every `[X]` has **not been run yet** and gets filled in from `results/`. Do not quote numbers that are not in a results file.
+> All numbers below come from files in [`results/`](results/). The GPU runs used a free Kaggle session (2 x NVIDIA T4): ColQwen2 retrieval and Qwen2.5-VL-3B answers, over 5 FY2025-26 Indian annual reports (HDFC Bank, Infosys, ITC, Reliance Industries, Tata Motors Passenger Vehicles; 2,250 pages). Answers are scored automatically (numbers must match at the gold answer's precision), and the predictions CSVs are kept so every mark can be checked.
 
-**Retrieval on ViDoRe** (`python -m eval.vidore_retrieval`)
+**Retrieval on ViDoRe** (`python -m eval.vidore_retrieval`, [results/vidore_20261221T154104Z.json](results/vidore_20261221T154104Z.json))
 
 | Dataset | Method | nDCG@5 | Recall@1 | Recall@5 |
 |---|---|---|---|---|
 | tatdqa_test (1,646 queries) | ColQwen2 (this repo, Qdrant MaxSim) | **0.814** | 0.697 | 0.911 |
 | tatdqa_test (1,646 queries) | Tesseract OCR + BM25 | 0.546 | 0.407 | 0.671 |
-| shiftproject_test | ColQwen2 | [X] | [X] | [X] |
-| shiftproject_test | Tesseract OCR + BM25 | [X] | [X] | [X] |
 
-**Answer accuracy on annual reports** (`python -m eval.qa_accuracy`, same Qwen2.5-VL generator for both)
+**Answer accuracy on the annual reports**: 100 test questions, the same Qwen2.5-VL-3B generator for every system, run on 24 December 2026 ([results/final2_20261224/](results/final2_20261224/), settings fixed in advance in [docs/FINAL_RUN.md](docs/FINAL_RUN.md))
 
-| Question type | Text-only RAG | Multimodal RAG |
-|---|---|---|
-| Table | [X]% | [X]% |
-| Chart | [X]% | [X]% |
-| Text | [X]% | [X]% |
+| Question type | Text-only RAG (BM25) | Multimodal RAG (ColQwen2) | Hybrid RAG (ColQwen2 + BM25) |
+|---|---|---|---|
+| Table (34) | 50.0% | 58.8% | 61.8% |
+| Chart (33) | 30.3% | 63.6% | 60.6% |
+| Text (33) | 87.9% | 66.7% | 75.8% |
+| **All (100)** | **56%** | **63%** | **66%** |
+| Answer page in the first search's top 5 | 0.84 | 0.81 | 0.87 |
 
-**Latency** (`python -m eval.latency`, one T4, 3 context pages): p50 [X] s, p95 [X] s.
+Reading page images more than doubles chart accuracy over the text-only baseline; text-only stays best on plain-text questions. A first hand check of these marks found one text-only answer that was probably marked right in error (text-only would then be 55%); that check is not finished.
+
+**On new questions** (73 held-out questions written after the system was built, from pages no earlier question used; [docs/IMPROVEMENT_ROUND.md](docs/IMPROVEMENT_ROUND.md), [results/improve1_20261224/](results/improve1_20261224/)): hybrid 69.9%, multimodal 69.9%, text-only 57.5%, after a hand check of the doubtful marks. Giving the model 5 pages plus each page's text won on the practice questions but not on the new ones (68.5%), at twice the time per answer, so the 3-page hybrid setup stays.
+
+**Latency** (`python -m eval.latency`, the hybrid API on one T4, 3 context pages, 100 questions, [results/final2_20261224/latency_20261224T105806.json](results/final2_20261224/latency_20261224T105806.json)): p50 18.9 s, p95 32.3 s. Most of the time is the answer model; on a T4 its image encoder runs in float32 to avoid float16 overflow.
 
 **What has been measured (CPU pipeline check, not a model result).** `results/cpu_smoke/` holds a run of the whole pipeline on three synthetic reports with the download-free stand-ins (hashing embedder + extractive generator): the answer page was in the cited pages for 18/18 questions; table 6/6 and text 6/6 correct, chart 0/6 (text-only baseline: table 6/6, text 3/6, chart 0/6). The same run against a Qdrant 1.20 server, with two-stage search on, gave the same answers. This shows the plumbing works and why the project exists: even when the chart page is retrieved, a text-based reader cannot get the value out of it. These stand-in numbers say nothing about ColQwen2 or Qwen2.5-VL.
 
@@ -143,11 +147,12 @@ tests/           pytest suite
 
 ## Limitations and next steps
 
-* Answer accuracy, latency and `shiftproject_test` are still to be measured. Run the notebook and fill in the tables.
+* ViDoRe `shiftproject_test` was not run. The answer model is the 3B Qwen2.5-VL; the 7B model was not tried.
+* The test questions were written from the report pages, so their wording often matches the page text, which favours BM25.
 * The baseline's text extraction (`MMRAG_TEXT_MODE=rows`) keeps table rows on one line and reads text columns and two-page spreads one after the other, using word positions only. Tables whose cells are mostly text can still be read column by column. A layout parser (e.g. table detection) would give a stronger text baseline.
 * One page per retrieval unit. Facts that span pages (a table that continues) depend on `CONTEXT_PAGES`.
 * The verifier uses the same VLM as the generator. A separate judge, or checking that the cited figure appears on the page, would be stronger.
-* Possible extensions: binary quantisation of the multivectors to cut memory, token pooling (ColPali's hierarchical pooling) to reduce vectors per page, and hybrid fusion of BM25 and ColQwen2 scores.
+* Possible extensions: binary quantisation of the multivectors to cut memory, token pooling (ColPali's hierarchical pooling) to reduce vectors per page, and a re-ranking step after the hybrid search.
 
 ## References
 
